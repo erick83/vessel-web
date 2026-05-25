@@ -781,36 +781,19 @@
     }
   }
 
-  // Mount logic: WebSocket listener
+  // Mount logic: Listen to global WebSocket events
   onMount(() => {
-    /** @type {WebSocket} */
-    let ws;
-    const auth = localStorage.getItem('vessel_auth');
-    if (auth) {
-      try {
-        const data = JSON.parse(auth);
-        ws = new WebSocket(`${import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws'}?token=${data.token}`);
-        
-        ws.onopen = () => console.log('WebSocket Active for Agent context');
-        ws.onmessage = (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            handleWebSocketEvent(data);
-          } catch (e) {
-            console.error('Error parsing WS message:', e);
-          }
-        };
-        ws.onerror = (err) => console.warn('WebSocket connection errored, operating in standard polling fallback:', err);
-      } catch (e) {
-        console.warn('Failed to parse auth token for WebSocket setup:', e);
-      }
-    }
-
     // Setup initial data load
     fetchCatalog();
 
+    // Listen to global WebSocket events dispatched from App.svelte
+    const handleWs = (/** @type {CustomEvent} */ event) => {
+      handleWebSocketEvent(event.detail);
+    };
+
+    window.addEventListener('vessel-ws', handleWs);
     return () => {
-      if (ws) ws.close();
+      window.removeEventListener('vessel-ws', handleWs);
     };
   });
 </script>

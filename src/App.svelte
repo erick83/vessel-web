@@ -19,6 +19,93 @@
   /** @type {boolean} */
   let showProfileDropdown = $state(false);
 
+  // WebSocket global state
+  let wsConnected = $state(false);
+  /** @type {WebSocket | null} */
+  let ws = null;
+  /** @type {any} */
+  let reconnectTimeout = null;
+
+  /**
+   * Connect to WebSocket globally
+   * @param {string} token
+   */
+  function connectWebSocket(token) {
+    if (ws) {
+      try { ws.close(); } catch (e) {}
+    }
+
+    const wsUrl = `${import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws'}?token=${token}`;
+    console.log('Connecting global WebSocket to:', wsUrl);
+    ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      console.log('Global WebSocket connected successfully');
+      wsConnected = true;
+      if (reconnectTimeout) {
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
+      }
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        // Dispatch global event on window for views to consume
+        const wsEvent = new CustomEvent('vessel-ws', { detail: data });
+        window.dispatchEvent(wsEvent);
+      } catch (e) {
+        console.error('Failed to parse incoming WebSocket message:', e);
+      }
+    };
+
+    ws.onerror = (err) => {
+      console.warn('Global WebSocket connection error:', err);
+      wsConnected = false;
+    };
+
+    ws.onclose = () => {
+      console.log('Global WebSocket closed');
+      wsConnected = false;
+      // Auto-reconnect after 5 seconds if user remains logged in
+      if (currentUser) {
+        if (reconnectTimeout) clearTimeout(reconnectTimeout);
+        reconnectTimeout = setTimeout(() => {
+          console.log('Attempting global WebSocket reconnection...');
+          const auth = localStorage.getItem('vessel_auth');
+          if (auth) {
+            try {
+              const data = JSON.parse(auth);
+              connectWebSocket(data.token);
+            } catch (e) {}
+          }
+        }, 5000);
+      }
+    };
+  }
+
+  // Manage connection lifecycle reactively
+  $effect(() => {
+    if (currentUser) {
+      const auth = localStorage.getItem('vessel_auth');
+      if (auth) {
+        try {
+          const data = JSON.parse(auth);
+          connectWebSocket(data.token);
+        } catch (e) {}
+      }
+    }
+
+    return () => {
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      if (ws) {
+        ws.close();
+        ws = null;
+      }
+      wsConnected = false;
+    };
+  });
+
   // System Admin Tenant context selector
   /** @type {Array<{ id: string, name: string }>} */
   const systemTenants = [
@@ -178,10 +265,17 @@
             </div>
           {/if}
 
-          <div class="badge-connected">
-            <span class="pulse-dot"></span>
-            <span>Websocket Connected</span>
-          </div>
+          {#if wsConnected}
+            <div class="badge-connected">
+              <span class="pulse-dot"></span>
+              <span>Websocket Connected</span>
+            </div>
+          {:else}
+            <div class="badge-connected disconnected">
+              <span class="pulse-dot red-dot"></span>
+              <span>Websocket Offline</span>
+            </div>
+          {/if}
         </div>
 
         <div class="flex-align-center gap-6">
