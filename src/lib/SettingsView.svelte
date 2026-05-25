@@ -1,24 +1,62 @@
 <script>
+  // Receive currentUser from parent
+  let { currentUser = { role: 'agent' } } = $props();
+
+  // Active tab state
+  let activeTab = $state('erp');
+
+  // ERP Tab State
   let connectorType = $state('Saint Enterprise');
   let apiKey = $state('vessel_live_pk_8b2190c8a9d12347bc9812');
   let showKey = $state(false);
   let serverIp = $state('192.168.1.10');
   let serverPort = $state('8080');
   let syncFrequency = $state('Every 5 minutes');
-
-  // Toggle states
   let syncInventory = $state(true);
   let syncPrices = $state(true);
   let syncCustomers = $state(false);
   let syncSales = $state(true);
-
-  // Connection testing states
   let isTestingConnection = $state(false);
   let testConnectionResult = $state('');
-
-  // Manual sync simulation
   let isSyncing = $state(false);
+
+  // WhatsApp Tab State
+  let waPhoneNumberId = $state('194882194881923');
+  let waGraphToken = $state('EAAD7bZCQkG48BAO7pZB11ZCDZB12547bZCsZA37H59...[Encrypted]');
+  let waVerifyToken = $state('vessel_verify_token_prod_99218');
+  let showWaToken = $state(false);
+  let isSavingWa = $state(false);
+
+  // Payment Gateways Tab State
+  let selectedGateway = $state('ramblay'); // 'ramblay', 'pagoflash', 'binance'
+  
+  // Ramblay states
+  let ramApiUrl = $state('https://api.ramblay.com/v1');
+  let ramApiKey = $state('pk_ramblay_81b29e00c3b');
+  let ramApiSecret = $state('sh_sec_991823abce81283');
+  let ramActive = $state(true);
+  let showRamSecret = $state(false);
+
+  // Binance states
+  let binApiUrl = $state('https://api.binance.com/sapi/v1');
+  let binApiKey = $state('pk_binance_99b03120ff9a');
+  let binApiSecret = $state('sh_sec_binance_77812bc881');
+  let binActive = $state(false);
+  let showBinSecret = $state(false);
+
+  let isSavingGateway = $state(false);
+
+  // Common notification alert
   let showSuccessAlert = $state(false);
+  let successAlertMsg = $state('');
+
+  function triggerSuccessAlert(msg) {
+    successAlertMsg = msg;
+    showSuccessAlert = true;
+    setTimeout(() => {
+      showSuccessAlert = false;
+    }, 3000);
+  }
 
   function testConnection() {
     isTestingConnection = true;
@@ -27,7 +65,7 @@
     setTimeout(() => {
       isTestingConnection = false;
       testConnectionResult = 'Connection successful! Handshake response code 200 OK.';
-    }, 1500);
+    }, 1200);
   }
 
   function runManualSync() {
@@ -35,23 +73,40 @@
     
     setTimeout(() => {
       isSyncing = false;
-      showSuccessAlert = true;
-      
-      setTimeout(() => {
-        showSuccessAlert = false;
-      }, 4000);
-    }, 2000);
+      triggerSuccessAlert('Sincronización completa con Saint ERP. 128 registros reconciliados.');
+    }, 1500);
   }
+
+  function handleSaveWhatsApp(e) {
+    e.preventDefault();
+    isSavingWa = true;
+    setTimeout(() => {
+      isSavingWa = false;
+      triggerSuccessAlert('Configuración de WhatsApp guardada y webhook verificado.');
+    }, 1000);
+  }
+
+  function handleSaveGateway(e) {
+    e.preventDefault();
+    isSavingGateway = true;
+    setTimeout(() => {
+      isSavingGateway = false;
+      triggerSuccessAlert(`Pasarela de pago ${selectedGateway.toUpperCase()} configurada y activa.`);
+    }, 1000);
+  }
+
+  // Role check computed value
+  const hasConfigAccess = $derived(['owner', 'tenant_admin', 'system_admin'].includes(currentUser.role));
 </script>
 
 <div class="settings-view custom-scrollbar">
   <!-- Success alert overlay -->
   {#if showSuccessAlert}
-    <div class="success-reconcile-alert" id="success-alert">
+    <div class="success-reconcile-alert animate-alert" id="success-alert">
       <span class="material-symbols-outlined text-action-green text-[28px]">check_circle</span>
       <div>
-        <p class="alert-title">Sincronización Exitosa</p>
-        <p class="alert-desc">Sincronización completa con Saint ERP. 128 registros reconciliados.</p>
+        <p class="alert-title">Successful Operation</p>
+        <p class="alert-desc">{successAlertMsg}</p>
       </div>
     </div>
   {/if}
@@ -59,241 +114,501 @@
   <!-- Header row -->
   <header class="settings-header">
     <div>
-      <h2 class="view-title">ERP Sync Settings</h2>
-      <p class="view-subtitle">Manage local server connections and cloud synchronization rules.</p>
+      <h2 class="view-title">Settings & Integrations</h2>
+      <p class="view-subtitle">Configure ERP synchronization, WhatsApp Meta Cloud, and payment gateways.</p>
     </div>
     
     <div class="sync-badge">
       <span class="pulse-dot"></span>
-      <span class="sync-badge-lbl">Service Active</span>
+      <span class="sync-badge-lbl">Service Online</span>
     </div>
   </header>
 
-  <!-- Split Grid Layout -->
-  <div class="settings-grid">
-    <!-- Main Configuration Panel -->
-    <div class="config-panel">
-      <!-- Connection card -->
-      <section class="vessel-card">
-        <div class="card-header">
-          <span class="material-symbols-outlined text-secondary">settings_remote</span>
-          <h3>Connection Configuration</h3>
-        </div>
-        
-        <div class="form-row">
-          <div class="form-group">
-            <span class="form-label">ERP Connector Type</span>
-            <select class="form-select" bind:value={connectorType}>
-              <option>Saint Enterprise</option>
-              <option>Profit Plus</option>
-              <option>Custom SQL Connector</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <span class="form-label">Windows Connector API Key</span>
-            <div class="password-wrapper">
-              <input 
-                type={showKey ? 'text' : 'password'} 
-                class="form-input" 
-                bind:value={apiKey} 
-              />
-              <button class="visibility-btn" onclick={() => showKey = !showKey}>
-                <span class="material-symbols-outlined text-[18px]">{showKey ? 'visibility_off' : 'visibility'}</span>
+  <!-- Navigation Tabs -->
+  <div class="settings-tabs">
+    <button 
+      class="tab-btn {activeTab === 'erp' ? 'active' : ''}" 
+      onclick={() => activeTab = 'erp'}
+    >
+      <span class="material-symbols-outlined text-[18px]">sync_alt</span>
+      <span>ERP Sync</span>
+    </button>
+
+    <button 
+      class="tab-btn {activeTab === 'whatsapp' ? 'active' : ''} {!hasConfigAccess ? 'tab-disabled' : ''}" 
+      onclick={() => hasConfigAccess && (activeTab = 'whatsapp')}
+      title={!hasConfigAccess ? 'Only Owners and Tenant Admins can access' : ''}
+    >
+      <span class="material-symbols-outlined text-[18px]">chat</span>
+      <span>WhatsApp Meta API</span>
+      {#if !hasConfigAccess}
+        <span class="material-symbols-outlined locked-badge text-[12px]">lock</span>
+      {/if}
+    </button>
+
+    <button 
+      class="tab-btn {activeTab === 'gateways' ? 'active' : ''} {!hasConfigAccess ? 'tab-disabled' : ''}" 
+      onclick={() => hasConfigAccess && (activeTab = 'gateways')}
+      title={!hasConfigAccess ? 'Only Owners and Tenant Admins can access' : ''}
+    >
+      <span class="material-symbols-outlined text-[18px]">payments</span>
+      <span>Payment Gateways</span>
+      {#if !hasConfigAccess}
+        <span class="material-symbols-outlined locked-badge text-[12px]">lock</span>
+      {/if}
+    </button>
+  </div>
+
+  <!-- Tab Content Router -->
+  <div class="tab-content-wrapper">
+    
+    <!-- ERP SYNC TAB -->
+    {#if activeTab === 'erp'}
+      <div class="settings-grid">
+        <!-- Main Configuration Panel -->
+        <div class="config-panel">
+          <section class="vessel-card">
+            <div class="card-header">
+              <span class="material-symbols-outlined text-secondary">settings_remote</span>
+              <h3>Connection Configuration</h3>
+            </div>
+            
+            <div class="form-row">
+              <div class="form-group">
+                <span class="form-label">ERP Connector Type</span>
+                <select class="form-select" bind:value={connectorType}>
+                  <option>Saint Enterprise</option>
+                  <option>Profit Plus</option>
+                  <option>Custom SQL Connector</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <span class="form-label">Windows Connector API Key</span>
+                <div class="password-wrapper">
+                  <input 
+                    type={showKey ? 'text' : 'password'} 
+                    class="form-input" 
+                    bind:value={apiKey} 
+                  />
+                  <button class="visibility-btn" onclick={() => showKey = !showKey} type="button">
+                    <span class="material-symbols-outlined text-[18px]">{showKey ? 'visibility_off' : 'visibility'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <span class="form-label">Local Server IP</span>
+                <input type="text" class="form-input" bind:value={serverIp} placeholder="192.168.1.10" />
+              </div>
+              <div class="form-group">
+                <span class="form-label">Port</span>
+                <input type="text" class="form-input" bind:value={serverPort} placeholder="8080" />
+              </div>
+            </div>
+
+            {#if testConnectionResult}
+              <div class="test-connection-result success">
+                <span>{testConnectionResult}</span>
+              </div>
+            {/if}
+
+            <div class="card-footer">
+              <button class="btn btn-ghost" onclick={testConnection} disabled={isTestingConnection}>
+                {#if isTestingConnection}
+                  <span class="material-symbols-outlined animate-spin text-[16px]">sync</span> Testing...
+                {:else}
+                  Test Connection
+                {/if}
               </button>
             </div>
-          </div>
+          </section>
+
+          <section class="vessel-card">
+            <div class="card-header-flex">
+              <div class="card-header">
+                <span class="material-symbols-outlined text-secondary">sync_alt</span>
+                <h3>Sync Rules</h3>
+              </div>
+              <div class="frequency-wrapper">
+                <label class="form-label" for="sync-frequency-select">Frequency:</label>
+                <select id="sync-frequency-select" class="form-select-sm" bind:value={syncFrequency}>
+                  <option>Every 5 minutes</option>
+                  <option>Every 15 minutes</option>
+                  <option>Every 1 hour</option>
+                  <option>Daily at 12:00 AM</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="pipelines-list">
+              <div class="pipeline-item">
+                <div class="pipeline-info">
+                  <div class="pipeline-icon"><span class="material-symbols-outlined">inventory</span></div>
+                  <div>
+                    <p class="pipeline-name">Inventory Synchronization</p>
+                    <p class="pipeline-desc">Update stock levels across all branches</p>
+                  </div>
+                </div>
+                <button class="toggle-switch {syncInventory ? 'on' : ''}" onclick={() => syncInventory = !syncInventory} aria-label="Toggle inventory sync">
+                  <span class="toggle-handle"></span>
+                </button>
+              </div>
+
+              <div class="pipeline-item">
+                <div class="pipeline-info">
+                  <div class="pipeline-icon"><span class="material-symbols-outlined">payments</span></div>
+                  <div>
+                    <p class="pipeline-name">Prices & Catalog</p>
+                    <p class="pipeline-desc">Push price adjustments and new product SKUs</p>
+                  </div>
+                </div>
+                <button class="toggle-switch {syncPrices ? 'on' : ''}" onclick={() => syncPrices = !syncPrices} aria-label="Toggle prices sync">
+                  <span class="toggle-handle"></span>
+                </button>
+              </div>
+
+              <div class="pipeline-item">
+                <div class="pipeline-info">
+                  <div class="pipeline-icon"><span class="material-symbols-outlined">group</span></div>
+                  <div>
+                    <p class="pipeline-name">Customer Data</p>
+                    <p class="pipeline-desc">Sync CRM profiles with ERP ledger records</p>
+                  </div>
+                </div>
+                <button class="toggle-switch {syncCustomers ? 'on' : ''}" onclick={() => syncCustomers = !syncCustomers} aria-label="Toggle customers sync">
+                  <span class="toggle-handle"></span>
+                </button>
+              </div>
+
+              <div class="pipeline-item">
+                <div class="pipeline-info">
+                  <div class="pipeline-icon"><span class="material-symbols-outlined">point_of_sale</span></div>
+                  <div>
+                    <p class="pipeline-name">Sales Reconciliation</p>
+                    <p class="pipeline-desc">Automated posting of closed sales to accounting</p>
+                  </div>
+                </div>
+                <button class="toggle-switch {syncSales ? 'on' : ''}" onclick={() => syncSales = !syncSales} aria-label="Toggle sales sync">
+                  <span class="toggle-handle"></span>
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <span class="form-label">Local Server IP</span>
-            <input type="text" class="form-input" bind:value={serverIp} placeholder="192.168.1.10" />
-          </div>
-          <div class="form-group">
-            <span class="form-label">Port</span>
-            <input type="text" class="form-input" bind:value={serverPort} placeholder="8080" />
-          </div>
+        <!-- Sidebar Column -->
+        <div class="monitor-column">
+          <section class="vessel-card health-banner">
+            <h3 class="health-lbl">Sync Health Monitoring</h3>
+            
+            <div class="health-stats">
+              <div class="health-row">
+                <span class="stat-lbl-light">Last Successful Sync</span>
+                <span class="stat-val-light font-data-mono">14:05:22 <span class="lbl-small">Today</span></span>
+              </div>
+              
+              <div class="health-grid-2">
+                <div>
+                  <span class="stat-lbl-light">Pending Deltas</span>
+                  <span class="stat-val-light font-data-mono">128 <span class="lbl-small">records</span></span>
+                </div>
+                <div>
+                  <span class="stat-lbl-light">Error Rate</span>
+                  <span class="stat-val-light font-bold text-warning font-data-mono">0.04%</span>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn btn-primary w-full btn-manual-sync" onclick={runManualSync} disabled={isSyncing}>
+              {#if isSyncing}
+                <span class="material-symbols-outlined animate-spin text-[18px]">sync</span> Synchronizing...
+              {:else}
+                <span class="material-symbols-outlined text-[18px]">play_arrow</span> Run Manual Sync
+              {/if}
+            </button>
+          </section>
+
+          <section class="vessel-card logs-card">
+            <div class="logs-header">
+              <h3 class="logs-title">Recent Events</h3>
+              <button class="logs-view-all">View All</button>
+            </div>
+
+            <div class="logs-list">
+              <div class="log-item">
+                <span class="log-dot success"></span>
+                <div class="log-body">
+                  <p class="log-title">Inventory Sync Completed</p>
+                  <p class="log-desc">842 items updated across branches.</p>
+                  <span class="log-time font-data-mono">2m ago</span>
+                </div>
+              </div>
+              <div class="log-item">
+                <span class="log-dot success"></span>
+                <div class="log-body">
+                  <p class="log-title">Payment Status Fetch</p>
+                  <p class="log-desc">Verified 12 pending webhook transactions.</p>
+                  <span class="log-time font-data-mono">15m ago</span>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
+      </div>
+    {/if}
 
-        {#if testConnectionResult}
-          <div class="test-connection-result success">
-            <span>{testConnectionResult}</span>
+    <!-- WHATSAPP CONFIG TAB -->
+    {#if activeTab === 'whatsapp'}
+      <div class="settings-single-col">
+        <form onsubmit={handleSaveWhatsApp} class="vessel-card">
+          <div class="card-header">
+            <span class="material-symbols-outlined text-secondary">chat</span>
+            <h3>Meta WhatsApp Cloud Channel Setup</h3>
           </div>
-        {/if}
+          
+          <p class="card-description">
+            Integrate your business WhatsApp phone number via the Meta Graph Cloud API. This allows Vessel CRM to automatically pull and push customer chat threads in real-time.
+          </p>
 
-        <div class="card-footer">
-          <button class="btn btn-ghost" onclick={testConnection} disabled={isTestingConnection}>
-            {#if isTestingConnection}
-              <span class="material-symbols-outlined animate-spin text-[16px]">sync</span> Testing...
-            {:else}
-              Test Connection
+          <div class="form-group">
+            <label class="form-label" for="wa-phone-id">Meta Phone Number ID</label>
+            <input 
+              type="text" 
+              id="wa-phone-id"
+              class="form-input" 
+              bind:value={waPhoneNumberId} 
+              placeholder="e.g. 109288194881023"
+              required
+            />
+            <span class="form-helper">The unique identifier from your WhatsApp Business Manager dashboard.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="wa-token">Meta Graph API System User Token (Permanent)</label>
+            <div class="password-wrapper">
+              <input 
+                type={showWaToken ? 'text' : 'password'} 
+                id="wa-token"
+                class="form-input" 
+                bind:value={waGraphToken} 
+                placeholder="e.g. EAAD..."
+                required
+              />
+              <button class="visibility-btn" type="button" onclick={() => showWaToken = !showWaToken}>
+                <span class="material-symbols-outlined text-[18px]">{showWaToken ? 'visibility_off' : 'visibility'}</span>
+              </button>
+            </div>
+            <span class="form-helper">A permanent token generated for your System User in Business Manager with whatsapp_business_messaging permissions.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="wa-verify">Webhook Verification Token</label>
+            <input 
+              type="text" 
+              id="wa-verify"
+              class="form-input font-data-mono" 
+              bind:value={waVerifyToken} 
+              placeholder="Custom verification token"
+              required
+            />
+            <span class="form-helper">Pass this verification string when connecting Meta Webhook triggers to `http://localhost:8080/api/v1/webhooks/whatsapp`.</span>
+          </div>
+
+          <div class="card-footer">
+            <button type="submit" class="btn btn-primary" disabled={isSavingWa}>
+              {#if isSavingWa}
+                <span class="material-symbols-outlined animate-spin text-[16px]">sync</span>
+                <span>Saving Integration...</span>
+              {:else}
+                <span class="material-symbols-outlined text-[16px]">save</span>
+                <span>Save WhatsApp Config</span>
+              {/if}
+            </button>
+          </div>
+        </form>
+      </div>
+    {/if}
+
+    <!-- PAYMENT GATEWAYS TAB -->
+    {#if activeTab === 'gateways'}
+      <div class="settings-grid">
+        <!-- Gateway Selector Sidebar -->
+        <div class="gateway-selector-sidebar">
+          <button 
+            class="gateway-nav-btn {selectedGateway === 'ramblay' ? 'active' : ''}" 
+            onclick={() => selectedGateway = 'ramblay'}
+            type="button"
+          >
+            <div class="gateway-nav-lbl">
+              <span class="gateway-title">Ramblay C2P Gateway</span>
+              <span class="gateway-desc-sub">Local PagoMovil Integration</span>
+            </div>
+            {#if ramActive}
+              <span class="active-badge-dot"></span>
+            {/if}
+          </button>
+
+          <button 
+            class="gateway-nav-btn {selectedGateway === 'binance' ? 'active' : ''}" 
+            onclick={() => selectedGateway = 'binance'}
+            type="button"
+          >
+            <div class="gateway-nav-lbl">
+              <span class="gateway-title">Binance Pay</span>
+              <span class="gateway-desc-sub">Crypto Payments Protocol</span>
+            </div>
+            {#if binActive}
+              <span class="active-badge-dot"></span>
             {/if}
           </button>
         </div>
-      </section>
 
-      <!-- Sync pipelines selection -->
-      <section class="vessel-card">
-        <div class="card-header-flex">
-          <div class="card-header">
-            <span class="material-symbols-outlined text-secondary">sync_alt</span>
-            <h3>Sync Rules</h3>
-          </div>
-          <div class="frequency-wrapper">
-            <label class="form-label" for="sync-frequency-select">Frequency:</label>
-            <select id="sync-frequency-select" class="form-select-sm" bind:value={syncFrequency}>
-              <option>Every 5 minutes</option>
-              <option>Every 15 minutes</option>
-              <option>Every 1 hour</option>
-              <option>Daily at 12:00 AM</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="pipelines-list">
-          <!-- Item 1 -->
-          <div class="pipeline-item">
-            <div class="pipeline-info">
-              <div class="pipeline-icon"><span class="material-symbols-outlined">inventory</span></div>
-              <div>
-                <p class="pipeline-name">Inventory Synchronization</p>
-                <p class="pipeline-desc">Update stock levels across all branches</p>
+        <!-- Selected Gateway Form Panel -->
+        <div class="gateway-config-form">
+          {#if selectedGateway === 'ramblay'}
+            <form onsubmit={handleSaveGateway} class="vessel-card">
+              <div class="card-header-flex">
+                <div class="card-header">
+                  <span class="material-symbols-outlined text-secondary">payments</span>
+                  <h3>Ramblay C2P Gateway Config</h3>
+                </div>
+                <button 
+                  type="button" 
+                  class="toggle-switch {ramActive ? 'on' : ''}" 
+                  onclick={() => ramActive = !ramActive}
+                  aria-label="Toggle Ramblay gateway"
+                >
+                  <span class="toggle-handle"></span>
+                </button>
               </div>
-            </div>
-            <button class="toggle-switch {syncInventory ? 'on' : ''}" onclick={() => syncInventory = !syncInventory} aria-label="Toggle inventory sync">
-              <span class="toggle-handle"></span>
-            </button>
-          </div>
 
-          <!-- Item 2 -->
-          <div class="pipeline-item">
-            <div class="pipeline-info">
-              <div class="pipeline-icon"><span class="material-symbols-outlined">payments</span></div>
-              <div>
-                <p class="pipeline-name">Prices & Catalog</p>
-                <p class="pipeline-desc">Push price adjustments and new product SKUs</p>
+              <div class="form-group">
+                <label class="form-label" for="ram-url">Ramblay API Gateway URL</label>
+                <input 
+                  type="url" 
+                  id="ram-url"
+                  class="form-input" 
+                  bind:value={ramApiUrl} 
+                  required
+                />
               </div>
-            </div>
-            <button class="toggle-switch {syncPrices ? 'on' : ''}" onclick={() => syncPrices = !syncPrices} aria-label="Toggle prices and catalog sync">
-              <span class="toggle-handle"></span>
-            </button>
-          </div>
 
-          <!-- Item 3 -->
-          <div class="pipeline-item">
-            <div class="pipeline-info">
-              <div class="pipeline-icon"><span class="material-symbols-outlined">group</span></div>
-              <div>
-                <p class="pipeline-name">Customer Data</p>
-                <p class="pipeline-desc">Sync CRM profiles with ERP ledger records</p>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="ram-key">API Client Key</label>
+                  <input 
+                    type="text" 
+                    id="ram-key"
+                    class="form-input font-data-mono" 
+                    bind:value={ramApiKey} 
+                    required
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="ram-secret">API Secret Token</label>
+                  <div class="password-wrapper">
+                    <input 
+                      type={showRamSecret ? 'text' : 'password'} 
+                      id="ram-secret"
+                      class="form-input font-data-mono" 
+                      bind:value={ramApiSecret} 
+                      required
+                    />
+                    <button class="visibility-btn" type="button" onclick={() => showRamSecret = !showRamSecret}>
+                      <span class="material-symbols-outlined text-[18px]">{showRamSecret ? 'visibility_off' : 'visibility'}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-            <button class="toggle-switch {syncCustomers ? 'on' : ''}" onclick={() => syncCustomers = !syncCustomers} aria-label="Toggle customer data sync">
-              <span class="toggle-handle"></span>
-            </button>
-          </div>
 
-          <!-- Item 4 -->
-          <div class="pipeline-item">
-            <div class="pipeline-info">
-              <div class="pipeline-icon"><span class="material-symbols-outlined">point_of_sale</span></div>
-              <div>
-                <p class="pipeline-name">Sales Reconciliation</p>
-                <p class="pipeline-desc">Automated posting of closed sales to accounting</p>
+              <div class="card-footer">
+                <button type="submit" class="btn btn-primary" disabled={isSavingGateway}>
+                  {#if isSavingGateway}
+                    <span class="material-symbols-outlined animate-spin text-[16px]">sync</span>
+                    <span>Saving...</span>
+                  {:else}
+                    <span class="material-symbols-outlined text-[16px]">save</span>
+                    <span>Save Ramblay Config</span>
+                  {/if}
+                </button>
               </div>
-            </div>
-            <button class="toggle-switch {syncSales ? 'on' : ''}" onclick={() => syncSales = !syncSales} aria-label="Toggle sales reconciliation sync">
-              <span class="toggle-handle"></span>
-            </button>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <!-- Sidebar Column -->
-    <div class="monitor-column">
-      <!-- Sync health dashboard -->
-      <section class="vessel-card health-banner">
-        <h3 class="health-lbl">Sync Health Monitoring</h3>
-        
-        <div class="health-stats">
-          <div class="health-row">
-            <span class="stat-lbl-light">Last Successful Sync</span>
-            <span class="stat-val-light font-data-mono">14:05:22 <span class="lbl-small">Today</span></span>
-          </div>
-          
-          <div class="health-grid-2">
-            <div>
-              <span class="stat-lbl-light">Pending Deltas</span>
-              <span class="stat-val-light font-data-mono">128 <span class="lbl-small">records</span></span>
-            </div>
-            <div>
-              <span class="stat-lbl-light">Error Rate</span>
-              <span class="stat-val-light font-bold text-warning font-data-mono">0.04%</span>
-            </div>
-          </div>
-        </div>
-
-        <button class="btn btn-primary w-full btn-manual-sync" onclick={runManualSync} disabled={isSyncing}>
-          {#if isSyncing}
-            <span class="material-symbols-outlined animate-spin text-[18px]">sync</span> Synchronizing...
-          {:else}
-            <span class="material-symbols-outlined text-[18px]">play_arrow</span> Run Manual Sync
+            </form>
           {/if}
-        </button>
-      </section>
 
-      <!-- Recent logs -->
-      <section class="vessel-card logs-card">
-        <div class="logs-header">
-          <h3 class="logs-title">Recent Events</h3>
-          <button class="logs-view-all">View All</button>
-        </div>
+          {#if selectedGateway === 'binance'}
+            <form onsubmit={handleSaveGateway} class="vessel-card">
+              <div class="card-header-flex">
+                <div class="card-header">
+                  <span class="material-symbols-outlined text-secondary">currency_bitcoin</span>
+                  <h3>Binance Pay Gateway Config</h3>
+                </div>
+                <button 
+                  type="button" 
+                  class="toggle-switch {binActive ? 'on' : ''}" 
+                  onclick={() => binActive = !binActive}
+                  aria-label="Toggle Binance gateway"
+                >
+                  <span class="toggle-handle"></span>
+                </button>
+              </div>
 
-        <div class="logs-list">
-          <div class="log-item">
-            <span class="log-dot success"></span>
-            <div class="log-body">
-              <p class="log-title">Inventory Sync Completed</p>
-              <p class="log-desc">842 items updated across branches.</p>
-              <span class="log-time font-data-mono">2m ago</span>
-            </div>
-          </div>
-          <div class="log-item">
-            <span class="log-dot success"></span>
-            <div class="log-body">
-              <p class="log-title">Payment Status Fetch</p>
-              <p class="log-desc">Verified 12 pending webhook transactions.</p>
-              <span class="log-time font-data-mono">15m ago</span>
-            </div>
-          </div>
-          <div class="log-item">
-            <span class="log-dot error"></span>
-            <div class="log-body text-error">
-              <p class="log-title font-bold">API Connection Timeout</p>
-              <p class="log-desc">Retrying connection to 192.168.1.10:8080</p>
-              <span class="log-time font-data-mono">42m ago</span>
-            </div>
-          </div>
-        </div>
-      </section>
+              <div class="form-group">
+                <label class="form-label" for="bin-url">Binance Pay Merchant API Endpoint</label>
+                <input 
+                  type="url" 
+                  id="bin-url"
+                  class="form-input" 
+                  bind:value={binApiUrl} 
+                  required
+                />
+              </div>
 
-      <!-- Cloud status card -->
-      <div class="cloud-status-card">
-        <div class="cloud-img-box">
-          <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuAmvDywM6S-55dTJw0cIuqUB1Oxd1hhEqL7BzSQ1q-eSLl8WMjrQm1uj4SV8YZqO3rb9JQZrR_KPX4dxOzh2XNPJ9DpoY0jh16OdwcQC6AmLQv2K7PfJAfZjyVaQCMmbc4oE-mHzCqN0dVCPn827TU2dYvIT-5u2QEIlQXxTPv8br1MSfred5Th37GwYJSu_ERb_FyQnTK_bWKW7mo5hdJqYthCaABxi-GARTVGpxtjpixozcHwEvex-M53gW2qbrW637mLC80tkN4" alt="Data Center" class="cloud-img" />
-          <div class="cloud-gradient"></div>
-          <p class="cloud-lbl">Cloud Gateway Status</p>
-        </div>
-        <div class="cloud-footer">
-          <div class="cloud-uptime">
-            <span class="material-symbols-outlined text-[16px] text-action-green">check_circle</span>
-            <span>99.9% Uptime</span>
-          </div>
-          <span class="cloud-zone font-data-mono">Miami-SEC-01</span>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="bin-key">Merchant API Key</label>
+                  <input 
+                    type="text" 
+                    id="bin-key"
+                    class="form-input font-data-mono" 
+                    bind:value={binApiKey} 
+                    required
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="bin-secret">Merchant Secret Key</label>
+                  <div class="password-wrapper">
+                    <input 
+                      type={showBinSecret ? 'text' : 'password'} 
+                      id="bin-secret"
+                      class="form-input font-data-mono" 
+                      bind:value={binApiSecret} 
+                      required
+                    />
+                    <button class="visibility-btn" type="button" onclick={() => showBinSecret = !showBinSecret}>
+                      <span class="material-symbols-outlined text-[18px]">{showBinSecret ? 'visibility_off' : 'visibility'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-footer">
+                <button type="submit" class="btn btn-primary" disabled={isSavingGateway}>
+                  {#if isSavingGateway}
+                    <span class="material-symbols-outlined animate-spin text-[16px]">sync</span>
+                    <span>Saving...</span>
+                  {:else}
+                    <span class="material-symbols-outlined text-[16px]">save</span>
+                    <span>Save Binance Config</span>
+                  {/if}
+                </button>
+              </div>
+            </form>
+          {/if}
         </div>
       </div>
-    </div>
+    {/if}
   </div>
 </div>
 
@@ -305,7 +620,7 @@
     flex-grow: 1;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 20px;
     background-color: var(--vessel-light);
     position: relative;
   }
@@ -325,8 +640,17 @@
     display: flex;
     align-items: center;
     gap: 16px;
+  }
+  
+  .animate-alert {
     animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   }
+
+  @keyframes slideUp {
+    from { transform: translate(-50%, 20px); opacity: 0; }
+    to { transform: translate(-50%, 0); opacity: 1; }
+  }
+
   .alert-title {
     font-size: 13px;
     font-weight: 700;
@@ -345,6 +669,7 @@
   .view-title {
     font-size: 20px;
     font-weight: 700;
+    color: var(--vessel-navy);
   }
   .view-subtitle {
     font-size: 13px;
@@ -363,6 +688,75 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--action-green);
+  }
+
+  /* Navigation Tabs */
+  .settings-tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: 1px;
+  }
+
+  .tab-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+    transition: all 0.2s;
+  }
+
+  .tab-btn:hover:not(.tab-disabled) {
+    color: var(--on-surface);
+    border-bottom-color: var(--outline-variant);
+  }
+
+  .tab-btn.active {
+    color: var(--secondary);
+    border-bottom-color: var(--secondary);
+  }
+
+  .tab-disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .locked-badge {
+    color: var(--outline);
+    margin-left: 4px;
+  }
+
+  .tab-content-wrapper {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Settings single column layout */
+  .settings-single-col {
+    max-width: 680px;
+    width: 100%;
+  }
+
+  .card-description {
+    font-size: 13px;
+    color: var(--on-surface-variant);
+    line-height: 1.5;
+    margin-top: -8px;
+    margin-bottom: 8px;
+  }
+
+  .form-helper {
+    font-size: 11px;
+    color: var(--outline);
+    margin-top: 4px;
   }
 
   /* Grid details */
@@ -387,7 +781,7 @@
     transition: all 0.2s;
   }
   .vessel-card:hover {
-    border-color: var(--secondary);
+    border-color: var(--outline-variant);
   }
   .card-header {
     display: flex;
@@ -397,6 +791,7 @@
   .card-header h3 {
     font-size: 14px;
     font-weight: 700;
+    color: var(--vessel-navy);
   }
   .card-header .material-symbols-outlined {
     font-size: 20px;
@@ -551,7 +946,7 @@
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
-    color: var(--secondary-fixed-dim);
+    color: var(--outline-variant);
     letter-spacing: 0.05em;
   }
   .health-stats {
@@ -638,15 +1033,11 @@
     flex-shrink: 0;
   }
   .log-dot.success { background-color: var(--action-green); }
-  .log-dot.error { background-color: var(--status-error); }
   
   .log-body {
     display: flex;
     flex-direction: column;
     gap: 2px;
-  }
-  .log-body.text-error {
-    color: var(--status-error);
   }
   .log-title {
     font-size: 12px;
@@ -662,52 +1053,61 @@
     margin-top: 2px;
   }
 
-  /* Cloud Card */
-  .cloud-status-card {
+  /* Gateway configuration styles */
+  .gateway-selector-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .gateway-nav-btn {
+    background: white;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xl);
-    overflow: hidden;
-    background-color: white;
-  }
-  .cloud-img-box {
-    position: relative;
-    height: 120px;
-    overflow: hidden;
-  }
-  .cloud-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .cloud-gradient {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, var(--vessel-navy) 0%, transparent 100%);
-  }
-  .cloud-lbl {
-    position: absolute;
-    bottom: 12px;
-    left: 16px;
-    color: white;
-    font-size: 13px;
-    font-weight: 700;
-  }
-  .cloud-footer {
+    padding: 16px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 16px;
-    background-color: var(--vessel-light);
-    font-size: 11px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
   }
-  .cloud-uptime {
+
+  .gateway-nav-btn:hover {
+    border-color: var(--outline-variant);
+  }
+
+  .gateway-nav-btn.active {
+    border-color: var(--secondary);
+    box-shadow: 0 4px 6px -1px rgba(0, 81, 213, 0.05);
+  }
+
+  .gateway-nav-lbl {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .gateway-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--vessel-navy);
+  }
+
+  .gateway-desc-sub {
+    font-size: 11px;
     color: var(--on-surface-variant);
   }
-  .cloud-zone {
-    color: var(--secondary);
-    font-weight: 600;
+
+  .active-badge-dot {
+    width: 8px;
+    height: 8px;
+    background-color: var(--action-green);
+    border-radius: 99px;
+  }
+
+  .gateway-config-form {
+    display: flex;
+    flex-direction: column;
   }
 </style>
