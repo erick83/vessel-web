@@ -1,97 +1,63 @@
-<script>
-  /**
-   * @typedef {Object} SettingsProps
-   * @property {import('../types').User | null} currentUser
-   */
+<script lang="ts">
+  import type { User } from '../types';
 
-  /** @type {SettingsProps} */
-  let { currentUser = null } = $props();
+  interface SettingsProps {
+    currentUser?: User | null;
+  }
 
-  /** @type {'erp' | 'whatsapp' | 'gateways'} */
-  let activeTab = $state('erp');
+  let { currentUser = null }: SettingsProps = $props();
+
+  let activeTab = $state<'erp' | 'whatsapp' | 'gateways'>('erp');
 
   // ERP Tab State
-  /** @type {string} */
-  let connectorType = $state('Saint Enterprise');
-  /** @type {string} */
-  let apiKey = $state('vessel_live_pk_8b2190c8a9d12347bc9812');
-  /** @type {boolean} */
-  let showKey = $state(false);
-  /** @type {string} */
-  let serverIp = $state('192.168.1.10');
-  /** @type {string} */
-  let serverPort = $state('8080');
-  /** @type {string} */
-  let syncFrequency = $state('Every 5 minutes');
-  /** @type {boolean} */
-  let syncInventory = $state(true);
-  /** @type {boolean} */
-  let syncPrices = $state(true);
-  /** @type {boolean} */
-  let syncCustomers = $state(false);
-  /** @type {boolean} */
-  let syncSales = $state(true);
-  /** @type {boolean} */
-  let isTestingConnection = $state(false);
-  /** @type {string} */
-  let testConnectionResult = $state('');
-  /** @type {boolean} */
-  let isSyncing = $state(false);
+  let connectorType = $state<string>('Saint Enterprise');
+  let apiKey = $state<string>('vessel_live_pk_8b2190c8a9d12347bc9812');
+  let showKey = $state<boolean>(false);
+  let serverIp = $state<string>('192.168.1.10');
+  let serverPort = $state<string>('8080');
+  let syncFrequency = $state<string>('Every 5 minutes');
+  let syncInventory = $state<boolean>(true);
+  let syncPrices = $state<boolean>(true);
+  let syncCustomers = $state<boolean>(false);
+  let syncSales = $state<boolean>(true);
+  let isTestingConnection = $state<boolean>(false);
+  let testConnectionResult = $state<string>('');
+  let isSyncing = $state<boolean>(false);
 
   // WhatsApp Tab State
-  /** @type {string} */
-  let waPhoneNumberId = $state('194882194881923');
-  /** @type {string} */
-  let waGraphToken = $state('EAAD7bZCQkG48BAO7pZB11ZCDZB12547bZCsZA37H59...[Encrypted]');
-  /** @type {string} */
-  let waVerifyToken = $state('vessel_verify_token_prod_99218');
-  /** @type {boolean} */
-  let showWaToken = $state(false);
-  /** @type {boolean} */
-  let isSavingWa = $state(false);
+  let waPhoneNumberId = $state<string>('194882194881923');
+  let waGraphToken = $state<string>('EAAD7bZCQkG48BAO7pZB11ZCDZB12547bZCsZA37H59...[Encrypted]');
+  let waVerifyToken = $state<string>('vessel_verify_token_prod_99218');
+  let showWaToken = $state<boolean>(false);
+  let isSavingWa = $state<boolean>(false);
 
   // Payment Gateways Tab State
-  /** @type {'ramblay' | 'binance'} */
-  let selectedGateway = $state('ramblay');
+  let selectedGateway = $state<'ramblay' | 'binance'>('ramblay');
   
   // Ramblay states
-  /** @type {string} */
-  let ramApiUrl = $state('https://api.ramblay.com/v1');
-  /** @type {string} */
-  let ramApiKey = $state('pk_ramblay_81b29e00c3b');
-  /** @type {string} */
-  let ramApiSecret = $state('sh_sec_991823abce81283');
-  /** @type {boolean} */
-  let ramActive = $state(true);
-  /** @type {boolean} */
-  let showRamSecret = $state(false);
+  let ramApiUrl = $state<string>('https://api.ramblay.com/v1');
+  let ramApiKey = $state<string>('pk_ramblay_81b29e00c3b');
+  let ramApiSecret = $state<string>('sh_sec_991823abce81283');
+  let ramActive = $state<boolean>(true);
+  let showRamSecret = $state<boolean>(false);
 
   // Binance states
-  /** @type {string} */
-  let binApiUrl = $state('https://api.binance.com/sapi/v1');
-  /** @type {string} */
-  let binApiKey = $state('pk_binance_99b03120ff9a');
-  /** @type {string} */
-  let binApiSecret = $state('sh_sec_binance_77812bc881');
-  /** @type {boolean} */
-  let binActive = $state(false);
-  /** @type {boolean} */
-  let showBinSecret = $state(false);
+  let binApiUrl = $state<string>('https://api.binance.com/sapi/v1');
+  let binApiKey = $state<string>('pk_binance_99b03120ff9a');
+  let binApiSecret = $state<string>('sh_sec_binance_77812bc881');
+  let binActive = $state<boolean>(false);
+  let showBinSecret = $state<boolean>(false);
 
-  /** @type {boolean} */
-  let isSavingGateway = $state(false);
+  let isSavingGateway = $state<boolean>(false);
 
   // Common notification alert
-  /** @type {boolean} */
-  let showSuccessAlert = $state(false);
-  /** @type {string} */
-  let successAlertMsg = $state('');
+  let showSuccessAlert = $state<boolean>(false);
+  let successAlertMsg = $state<string>('');
 
   /**
    * Triggers the success alert display.
-   * @param {string} msg
    */
-  function triggerSuccessAlert(msg) {
+  function triggerSuccessAlert(msg: string): void {
     successAlertMsg = msg;
     showSuccessAlert = true;
     setTimeout(() => {
@@ -102,7 +68,7 @@
   /**
    * Tests the ERP connector connection.
    */
-  function testConnection() {
+  function testConnection(): void {
     isTestingConnection = true;
     testConnectionResult = '';
     
@@ -115,7 +81,7 @@
   /**
    * Simulates running a manual synchronization.
    */
-  function runManualSync() {
+  function runManualSync(): void {
     isSyncing = true;
     
     setTimeout(() => {
@@ -126,9 +92,8 @@
 
   /**
    * Handles saving the WhatsApp configuration.
-   * @param {SubmitEvent} e
    */
-  function handleSaveWhatsApp(e) {
+  function handleSaveWhatsApp(e: SubmitEvent): void {
     e.preventDefault();
     isSavingWa = true;
     setTimeout(() => {
@@ -139,9 +104,8 @@
 
   /**
    * Handles saving the gateway configurations.
-   * @param {SubmitEvent} e
    */
-  function handleSaveGateway(e) {
+  function handleSaveGateway(e: SubmitEvent): void {
     e.preventDefault();
     isSavingGateway = true;
     setTimeout(() => {
@@ -151,10 +115,8 @@
   }
 
   // Role check computed value
-  /** @type {boolean} */
-  const hasConfigAccess = $derived(!!currentUser && ['owner', 'tenant_admin', 'system_admin'].includes(currentUser.role));
+  const hasConfigAccess = $derived<boolean>(!!currentUser && ['owner', 'tenant_admin', 'system_admin'].includes(currentUser.role));
 
-  /** @type {string} */
   const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1';
 </script>
 

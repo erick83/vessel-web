@@ -1,26 +1,38 @@
-<script>
-  let searchQuery = $state('');
-  let isDetailPanelOpen = $state(false);
-  let selectedProduct = $state(null);
+<script lang="ts">
+  let searchQuery = $state<string>('');
+  let isDetailPanelOpen = $state<boolean>(false);
+
+  interface CatalogProduct {
+    id: string;
+    name: string;
+    price: number;
+    stock: number;
+    category: string;
+    sku: string;
+    lowStock: boolean;
+    image: string;
+  }
+
+  let selectedProduct = $state<CatalogProduct | null>(null);
 
   // Products
-  const products = [
+  const products: CatalogProduct[] = [
     { id: 'trb', name: 'V8 High-Pressure Turbocharger', price: 1249.00, stock: 3, category: 'Engine Systems', sku: 'TRB-001-X', lowStock: true, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCMppkKlF-YKgTEhfmDIYmW2B17LVYvYXtm3mYkjA64ShcfMk2if1bZm5GNoOKQ4iWzz-nNBd1Euu5tasdq9oOM4X9oaHPpqLVjaH3RnRAfNBp_4kqLWiSb7ek5EnPguZtWxWznADNemit-gSRowUQu6zfbJ7Wa1KjgID9_jvvX7wRkpaZ1LEV64gt_k14yJNVU5ZI5JxCIOFAnET-RQuR4yi5O3bOF5f_EmiZgM4_cihvj608AyRP1I6M3cip_8tQPyUTRO6C3Rw8' },
     { id: 'brk', name: 'Ceramic Performance Brake Pads', price: 345.50, stock: 42, category: 'Braking', sku: 'BRK-552-L', lowStock: false, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBxdBFTykXCUBTWxhsETUlv64d4MVHl3pMRP-0QCdSa5bNFlZxW2TxHBfV-H8lw6RDIwvoNgyoeBH6iawpoylMxkr1ANTiJNc7IQwA73AP1nRjsRQzIXw_aMh7ubqtTb0T6OGMy3QgXsarMaPTkmFuaW7jlHg5IM4nyG5OsDReIOo7zNaQi1oC7FH7Vwqqkc8HTG-TOr908lExhWn79Fs3upb6Zk8LHDRn8EmxYnakT1QDJVxlE8CiWjPzP67S9fsl4D0ox_8-DgJc' },
     { id: 'oil', name: 'Platinum 5W-30 Motor Oil', price: 54.99, stock: 156, category: 'Lubricants', sku: 'OIL-990-P', lowStock: false, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAHTtuRLF9NysYRophjTDfEoBJBCMvgSWcKfqNIvpCeMIqY6nd8KN_syJz0Xe9RaAaeHImGsRuJA6Z6CtEdicOtfRJ9CyiIdD7382xLwm-Qj78o6Gr677XHuN8XAxFKbmzxSgKaK1w9VNuwbwpURXK5GoyUUVMc4xVp63JTHdfvrc8t4gfnekOdrnBxHFFVPA2_teENBkH1K28w48ddfD52jUJm8kfMa41c1rV96IycTIMRPhwZs1G37mSv3yHkrVpjmaEBCO4xgcw' },
     { id: 'led', name: 'Adaptive Matrix LED Headlight', price: 890.00, stock: 12, category: 'Electrical', sku: 'LED-707-A', lowStock: false, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuA2ONfh_bhx79KxS3zoq5403Ki980c3UVsNVSgbcL_YxgouZc1U0LPmV2p-qTn4gbfx4mwL6gDshaSHPBa2bM6_YXMlFspTw3Zyrs2UxJbEmXhIg9o832xudkDLx1D7Lh3Cu-dAl_8NvlP2XfG5EbivfTCzPZ022V96URhQopQ8LcQiM5flo3-YKie1gRzF_MCUyYbNCW4bCQcjvFESlyB3mNW5CEYmN7fjroN1ESJWOKTXpqaTWkEnNHGMuHjz9DX6Bc7R_ztikiY' }
   ];
 
-  let filteredProducts = $derived(
+  let filteredProducts = $derived<CatalogProduct[]>(
     products.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.sku.toLowerCase().includes(searchQuery.toLowerCase()) || p.category.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
-  function openDetail(product) {
+  function openDetail(product: CatalogProduct): void {
     selectedProduct = product;
     isDetailPanelOpen = true;
   }
 
-  function closeDetail() {
+  function closeDetail(): void {
     isDetailPanelOpen = false;
   }
 </script>

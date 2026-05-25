@@ -1,10 +1,38 @@
-<script>
+<script lang="ts">
   // Svelte 5 Runes for order state
-  let selectedFilter = $state('all'); // all, pending, paid
-  let selectedOrderId = $state('ORD-8829');
+  let selectedFilter = $state<string>('all'); // all, pending, paid
+  let selectedOrderId = $state<string>('ORD-8829');
+
+  interface OrderItem {
+    name: string;
+    qty: number;
+    price: number;
+    image: string;
+  }
+
+  interface AuditTrailItem {
+    title: string;
+    desc: string;
+    time: string;
+    type: 'success' | 'pending' | 'neutral' | 'error';
+  }
+
+  interface Order {
+    id: string;
+    customer: string;
+    shortCustomer: string;
+    date: string;
+    amount: number;
+    method: string;
+    methodIcon: string;
+    status: 'paid' | 'processing' | 'pending' | 'cancelled' | string;
+    phone: string;
+    items: OrderItem[];
+    auditTrail: AuditTrailItem[];
+  }
 
   // Mock Orders Data
-  const orders = [
+  const orders: Order[] = [
     { 
       id: 'ORD-8829', 
       customer: 'Mariana Villalobos', 
@@ -84,10 +112,10 @@
   ];
 
   // Active selected order reactive helper
-  let selectedOrder = $derived(orders.find(o => o.id === selectedOrderId));
+  let selectedOrder = $derived<Order | undefined>(orders.find(o => o.id === selectedOrderId));
 
   // Filter logic
-  let filteredOrders = $derived(
+  let filteredOrders = $derived<Order[]>(
     orders.filter(o => {
       if (selectedFilter === 'all') return true;
       if (selectedFilter === 'pending') return o.status === 'pending' || o.status === 'processing';
@@ -98,9 +126,8 @@
 
   /**
    * Selects an order by its ID.
-   * @param {string} orderId
    */
-  function selectOrder(orderId) {
+  function selectOrder(orderId: string): void {
     selectedOrderId = orderId;
   }
 </script>

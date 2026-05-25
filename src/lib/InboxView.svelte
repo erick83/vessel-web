@@ -1,18 +1,17 @@
-<script>
+<script lang="ts">
   import { onMount } from "svelte";
+  import type { User, Product } from "../types";
 
   // Svelte 5 Props and Runes
-  /**
-   * @typedef {Object} InboxProps
-   * @property {import('../types').User | null} [currentUser]
-   * @property {string} [activeTenantId]
-   */
+  interface InboxProps {
+    currentUser?: User | null;
+    activeTenantId?: string;
+  }
 
-  /** @type {InboxProps} */
-  let { currentUser = null, activeTenantId = "" } = $props();
+  let { currentUser = null, activeTenantId = "" }: InboxProps = $props();
 
   // Fallback to localStorage if currentUser is not passed
-  let localUser = null;
+  let localUser: User | null = null;
   const auth = localStorage.getItem("vessel_auth");
   if (auth) {
     try {
@@ -23,74 +22,81 @@
   // Reactive user reference
   const user = $derived(currentUser || localUser);
 
-  /** @type {'active' | 'pending' | 'closed'} */
-  let activeTab = $state("active");
-  /** @type {string} */
-  let searchQuery = $state("");
+  let activeTab = $state<"active" | "pending" | "closed">("active");
+  let searchQuery = $state<string>("");
+
+  interface CartItem extends Product {
+    quantity: number;
+  }
 
   // Cart state
-  /** @type {Array<any>} */
-  let cart = $state([]);
-  /** @type {number} */
-  let cartTotal = $derived(
+  let cart = $state<CartItem[]>([]);
+  let cartTotal = $derived<number>(
     cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
   );
 
   // Modal states
-  /** @type {boolean} */
-  let isPaymentModalOpen = $state(false);
-  /** @type {string} */
-  let paymentMethod = $state("C2P");
-  /** @type {number} */
-  let paymentAmount = $state(0.0);
-  /** @type {string} */
-  let paymentPhone = $state("");
-  /** @type {string} */
-  let paymentBank = $state("0102");
+  let isPaymentModalOpen = $state<boolean>(false);
+  let paymentMethod = $state<string>("C2P");
+  let paymentAmount = $state<number>(0.0);
+  let paymentPhone = $state<string>("");
+  let paymentBank = $state<string>("0102");
 
   // Simulation states
-  /** @type {boolean} */
-  let paymentLinkGenerated = $state(false);
-  /** @type {boolean} */
-  let isGreenAlertVisible = $state(false);
-  /** @type {string} */
-  let latestRef = $state("");
-  /** @type {string} */
-  let currentRef = $state("");
+  let paymentLinkGenerated = $state<boolean>(false);
+  let isGreenAlertVisible = $state<boolean>(false);
+  let latestRef = $state<string>("");
+  let currentRef = $state<string>("");
 
   // Customer stats state
-  /** @type {number} */
-  let customerLTV = $state(0.0);
-  /** @type {string} */
-  let customerLastOrderDate = $state("N/A");
+  let customerLTV = $state<number>(0.0);
+  let customerLastOrderDate = $state<string>("N/A");
 
   // Search catalog state
-  /** @type {string} */
-  let catalogSearch = $state("");
+  let catalogSearch = $state<string>("");
 
   // Options dropdown state
-  /** @type {boolean} */
-  let showOptionsDropdown = $state(false);
+  let showOptionsDropdown = $state<boolean>(false);
 
   // Active Threads & Messages
-  /** @type {string | number | null} */
-  let activeThreadId = $state(null);
-  /** @type {any[]} */
-  let threads = $state([]);
-  /** @type {any[]} */
-  let messages = $state([]);
-  /** @type {any[]} */
-  let catalogProducts = $state([]);
+  let activeThreadId = $state<string | number | null>(null);
 
-  /** @type {string} */
-  let newMessage = $state("");
+  interface UIThread {
+    id: string;
+    customerId: string;
+    name: string;
+    phone: string;
+    lastMessage: string;
+    time: string;
+    unread: boolean;
+    priority: string;
+    status: "active" | "pending" | "closed";
+    tags: string[];
+  }
+
+  interface UIMessage {
+    id: string;
+    sender: "customer" | "agent" | "system";
+    text: string;
+    time: string;
+    isCarousel?: boolean;
+    products?: Product[];
+    isPaymentLink?: boolean;
+    amount?: number;
+    ref?: string;
+  }
+
+  let threads = $state<UIThread[]>([]);
+  let messages = $state<UIMessage[]>([]);
+  let catalogProducts = $state<Product[]>([]);
+
+  let newMessage = $state<string>("");
 
   // Derived active thread reference
   const activeThread = $derived(threads.find((t) => t.id === activeThreadId));
 
   // Search catalog filter logic
-  /** @type {any[]} */
-  let filteredProducts = $derived(catalogProducts);
+  let filteredProducts = $derived<Product[]>(catalogProducts);
 
   const API_BASE =
     import.meta.env.VITE_API_BASE || "http://localhost:8080/api/v1";
@@ -98,9 +104,8 @@
   /**
    * Get headers for authenticated API requests
    */
-  function getHeaders() {
-    /** @type {Record<string, string>} */
-    const headers = { "Content-Type": "application/json" };
+  function getHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
     const auth = localStorage.getItem("vessel_auth");
     if (auth) {
       try {
@@ -115,10 +120,8 @@
 
   /**
    * HTTP Client Utility
-   * @param {string} path
-   * @param {RequestInit} [options]
    */
-  async function apiCall(path, options = {}) {
+  async function apiCall(path: string, options: RequestInit = {}): Promise<any> {
     const mergedHeaders = new Headers(getHeaders());
     if (options.headers) {
       new Headers(options.headers).forEach((value, key) => {
@@ -161,10 +164,7 @@
   }
 
   // Format timestamp to HH:MM
-  /**
-   * @param {string} isoString
-   */
-  function formatTime(isoString) {
+  function formatTime(isoString: string): string {
     try {
       const d = new Date(isoString);
       return (
@@ -178,10 +178,7 @@
   }
 
   // Decode Base64 and parse message payloads (Go []byte JSON serialization)
-  /**
-   * @param {any} payload
-   */
-  function parsePayload(payload) {
+  function parsePayload(payload: any): any {
     if (!payload) return null;
     if (typeof payload === "object") return payload;
     try {
@@ -198,10 +195,7 @@
   }
 
   // Fetch product details for carousel cards asynchronously
-  /**
-   * @param {string} id
-   */
-  async function fetchProductDetail(id) {
+  async function fetchProductDetail(id: string): Promise<Product | null> {
     try {
       const res = await apiCall(`/catalog/products/${id}`);
       if (res) {
@@ -224,10 +218,7 @@
   }
 
   // Normalize API Thread to UI format
-  /**
-   * @param {any} apiThread
-   */
-  function normalizeThread(apiThread) {
+  function normalizeThread(apiThread: any): UIThread {
     return {
       id: apiThread.id,
       customerId: apiThread.customer?.id || apiThread.customer_id || "",
@@ -247,27 +238,23 @@
   }
 
   // Normalize API Message to UI format
-  /**
-   * @param {any} apiMsg
-   */
-  function normalizeMessage(apiMsg) {
+  function normalizeMessage(apiMsg: any): UIMessage {
     const isCarousel = apiMsg.message_type === "carousel";
     const isPaymentLink = apiMsg.message_type === "payment_link";
-    let products = [];
+    let products: Product[] = [];
     let amount = 0;
     let ref = "";
 
     const payload = parsePayload(apiMsg.payload);
     if (payload) {
       if (isCarousel) {
-        /** @type {string[]} */
-        const prodIds = payload.products || payload.product_ids || [];
+        const prodIds: string[] = payload.products || payload.product_ids || [];
         products = prodIds.map((id) => {
           const found = catalogProducts.find((p) => p.id === id);
           if (found) return found;
 
           // Create placeholder and fetch asynchronously
-          const placeholder = {
+          const placeholder: Product = {
             id,
             name: "Cargando producto...",
             price: 0,
@@ -305,7 +292,7 @@
   /**
    * Fetch threads from API
    */
-  async function fetchThreads() {
+  async function fetchThreads(): Promise<void> {
     try {
       const res = await apiCall(`/threads?status=${activeTab}`);
       if (res && res.data) {
@@ -319,9 +306,8 @@
 
   /**
    * Fetch messages for active thread
-   * @param {string | number} threadId
    */
-  async function fetchMessages(threadId) {
+  async function fetchMessages(threadId: string | number): Promise<void> {
     try {
       const res = await apiCall(`/threads/${threadId}/messages`);
       if (res && res.data) {
@@ -337,11 +323,11 @@
   /**
    * Fetch catalog products matching the search query
    */
-  async function fetchCatalog() {
+  async function fetchCatalog(): Promise<void> {
     try {
       const res = await apiCall(`/catalog/products?search=${catalogSearch}`);
       if (res && res.data) {
-        catalogProducts = res.data.map((/** @type {any} */ p) => ({
+        catalogProducts = res.data.map((p: any) => ({
           id: p.id,
           name: p.name,
           price: p.price,
@@ -359,10 +345,7 @@
   }
 
   // Fetch individual thread details from the backend
-  /**
-   * @param {string | number} threadId
-   */
-  async function fetchThreadDetail(threadId) {
+  async function fetchThreadDetail(threadId: string | number): Promise<void> {
     try {
       const res = await apiCall(`/threads/${threadId}`);
       if (res) {
@@ -380,10 +363,7 @@
   }
 
   // Handle selecting a thread
-  /**
-   * @param {string | number} threadId
-   */
-  function selectThread(threadId) {
+  function selectThread(threadId: string | number): void {
     activeThreadId = threadId;
     fetchMessages(threadId);
     fetchThreadDetail(threadId);
@@ -400,9 +380,8 @@
 
   /**
    * Fetch orders and calculate customer stats (LTV and last order date)
-   * @param {string} customerId
    */
-  async function fetchCustomerStats(customerId) {
+  async function fetchCustomerStats(customerId: string): Promise<void> {
     if (!customerId) {
       customerLTV = 0.0;
       customerLastOrderDate = "N/A";
@@ -412,13 +391,13 @@
       const res = await apiCall(`/orders?limit=100`);
       if (res && res.data) {
         const customerOrders = res.data.filter(
-          (/** @type {any} */ o) => o.customer_id === customerId,
+          (o: any) => o.customer_id === customerId,
         );
         const paidOrders = customerOrders.filter(
-          (/** @type {any} */ o) => o.status === "paid",
+          (o: any) => o.status === "paid",
         );
         customerLTV = paidOrders.reduce(
-          (/** @type {number} */ sum, /** @type {any} */ o) =>
+          (sum: number, o: any) =>
             sum + (o.total || 0),
           0,
         );
@@ -464,10 +443,7 @@
   });
 
   // Change thread priority on the backend
-  /**
-   * @param {'high' | 'medium' | 'low'} priority
-   */
-  async function changePriority(priority) {
+  async function changePriority(priority: "high" | "medium" | "low"): Promise<void> {
     if (!activeThreadId) return;
     showOptionsDropdown = false;
     try {
@@ -482,10 +458,7 @@
   }
 
   // Change thread status on the backend
-  /**
-   * @param {'active' | 'pending' | 'closed'} status
-   */
-  async function changeStatus(status) {
+  async function changeStatus(status: "active" | "pending" | "closed"): Promise<void> {
     if (!activeThreadId) return;
     showOptionsDropdown = false;
     try {
@@ -514,7 +487,7 @@
   }
 
   // Assign active thread to the current logged-in agent
-  async function assignToMe() {
+  async function assignToMe(): Promise<void> {
     if (!activeThreadId || !user) return;
     showOptionsDropdown = false;
     try {
@@ -557,10 +530,7 @@
   });
 
   // Cart operations
-  /**
-   * @param {any} product
-   */
-  function addToCart(product) {
+  function addToCart(product: Product): void {
     const existing = cart.find((item) => item.id === product.id);
     if (existing) {
       existing.quantity += 1;
@@ -570,23 +540,17 @@
     paymentAmount = cartTotal;
   }
 
-  /**
-   * @param {string} productId
-   */
-  function removeFromCart(productId) {
+  function removeFromCart(productId: string): void {
     cart = cart.filter((item) => item.id !== productId);
     paymentAmount = cartTotal;
   }
 
-  /**
-   * @param {any} product
-   */
-  function selectCarouselProduct(product) {
+  function selectCarouselProduct(product: Product): void {
     addToCart(product);
   }
 
   // Send interactive catalog link
-  async function sendCatalogOptions() {
+  async function sendCatalogOptions(): Promise<void> {
     if (!activeThreadId) return;
 
     const items = catalogProducts;
@@ -607,12 +571,12 @@
   }
 
   // Create payment link (opens modal)
-  function openPaymentModal() {
+  function openPaymentModal(): void {
     paymentAmount = cartTotal > 0 ? cartTotal : 45.0;
     isPaymentModalOpen = true;
   }
 
-  async function generatePaymentLink() {
+  async function generatePaymentLink(): Promise<void> {
     if (!activeThreadId) return;
     paymentLinkGenerated = true;
     currentRef =
@@ -674,10 +638,7 @@
   }
 
   // Trigger success alert manually
-  /**
-   * @param {string} msg
-   */
-  function triggerSuccessAlert(msg) {
+  function triggerSuccessAlert(msg: string): void {
     isGreenAlertVisible = true;
     setTimeout(() => {
       isGreenAlertVisible = false;
@@ -685,7 +646,7 @@
   }
 
   // Simulate payment webhook receipt
-  async function simulateWebhookPayment() {
+  async function simulateWebhookPayment(): Promise<void> {
     if (!currentRef) {
       currentRef =
         latestRef ||
@@ -713,7 +674,7 @@
   }
 
   // Handle sending a new message
-  async function handleSendMessage() {
+  async function handleSendMessage(): Promise<void> {
     if (!newMessage.trim() || !activeThreadId) return;
 
     const body = newMessage;
@@ -730,7 +691,7 @@
     }
   }
 
-  function getCurrentTime() {
+  function getCurrentTime(): string {
     const now = new Date();
     return (
       now.getHours().toString().padStart(2, "0") +
@@ -740,10 +701,7 @@
   }
 
   // Handle incoming WebSocket events
-  /**
-   * @param {any} wsMsg
-   */
-  function handleWebSocketEvent(wsMsg) {
+  function handleWebSocketEvent(wsMsg: any): void {
     console.log("WS Event Received:", wsMsg);
     if (!wsMsg || !wsMsg.event) return;
 
@@ -812,8 +770,9 @@
     fetchCatalog();
 
     // Listen to global WebSocket events dispatched from App.svelte
-    const handleWs = (/** @type {CustomEvent} */ event) => {
-      handleWebSocketEvent(event.detail);
+    const handleWs = (event: Event) => {
+      const customEvent = event as CustomEvent;
+      handleWebSocketEvent(customEvent.detail);
     };
 
     window.addEventListener("vessel-ws", handleWs);
@@ -1072,7 +1031,7 @@
                       <div class="pay-box-row">
                         <span>Total:</span><span
                           class="font-data-mono font-bold"
-                          >${msg.amount.toFixed(2)}</span
+                          >${(msg.amount ?? 0).toFixed(2)}</span
                         >
                       </div>
                       <div class="pay-box-row">
@@ -1866,7 +1825,6 @@
   }
   .profile-stats {
     display: grid;
-    grid-cols: 2;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
     border-top: 1px solid var(--border-subtle);

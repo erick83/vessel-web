@@ -1,25 +1,19 @@
-<script>
-  /**
-   * @typedef {Object} LoginProps
-   * @property {(auth: import('../types').AuthData) => void} onLogin
-   */
+<script lang="ts">
+  import type { AuthData, DemoAccount } from '../types';
 
-  /** @type {LoginProps} */
-  let { onLogin } = $props();
+  interface LoginProps {
+    onLogin: (auth: AuthData) => void;
+  }
 
-  /** @type {string} */
-  let email = $state('');
-  /** @type {string} */
-  let password = $state('');
-  /** @type {string} */
-  let errorMsg = $state('');
-  /** @type {boolean} */
-  let isSubmitting = $state(false);
-  /** @type {boolean} */
-  let showPassword = $state(false);
+  let { onLogin }: LoginProps = $props();
 
-  /** @type {import('../types').DemoAccount[]} */
-  const demoAccounts = [
+  let email = $state<string>('');
+  let password = $state<string>('');
+  let errorMsg = $state<string>('');
+  let isSubmitting = $state<boolean>(false);
+  let showPassword = $state<boolean>(false);
+
+  const demoAccounts: DemoAccount[] = [
     { label: 'Agent', email: 'pedro@demo.com', password: 'demo123', role: 'agent', name: 'Pedro Ramirez' },
     { label: 'Admin', email: 'maria@demo.com', password: 'demo123', role: 'admin', name: 'Maria Delgado' },
     { label: 'Owner', email: 'carlos@demo.com', password: 'demo123', role: 'owner', name: 'Carlos Mendoza' },
@@ -29,31 +23,24 @@
 
   /**
    * Auto-fill form from helper
-   * @param {import('../types').DemoAccount} account
    */
-  function selectDemoAccount(account) {
+  function selectDemoAccount(account: DemoAccount) {
     email = account.email;
     password = account.password;
     errorMsg = '';
   }
 
-  /** @type {string} */
   const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1';
 
-  /**
-   * @param {string} role
-   * @returns {string}
-   */
-  function getLoginEndpoint(role) {
+  function getLoginEndpoint(role: string): string {
     const adminRoles = ['system_admin', 'platform_operator'];
     return adminRoles.includes(role) ? `${API_BASE}/admin/login` : `${API_BASE}/auth/login`;
   }
 
   /**
    * Handle Form Submission
-   * @param {SubmitEvent} e
    */
-  async function handleSubmit(e) {
+  async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     if (!email || !password) {
       errorMsg = 'Email and password are required';
@@ -79,7 +66,7 @@
         throw new Error(body?.error?.message || `Login failed (${response.status})`);
       }
 
-      const authData = await response.json();
+      const authData = await response.json() as AuthData;
 
       if (!authData.token || !authData.user) {
         throw new Error('Invalid response from server');
@@ -93,6 +80,7 @@
     }
   }
 </script>
+
 
 <div class="login-container">
   <div class="login-card">

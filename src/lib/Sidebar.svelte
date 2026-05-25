@@ -1,22 +1,30 @@
-<script>
-  /**
-   * @typedef {Object} SidebarProps
-   * @property {string} currentView
-   * @property {import('../types').User | null} currentUser
-   * @property {(() => void) | null} onSignOut
-   */
+<script lang="ts">
+  import type { User } from '../types';
 
-  /** @type {SidebarProps} */
-  let { currentView = $bindable(), currentUser = null, onSignOut = null } = $props();
+  interface SidebarProps {
+    currentView: string;
+    currentUser?: User | null;
+    onSignOut?: (() => void) | null;
+  }
+
+  let { 
+    currentView = $bindable(), 
+    currentUser = null, 
+    onSignOut = null 
+  }: SidebarProps = $props();
+
+  interface MenuItem {
+    id: string;
+    label: string;
+    icon: string;
+  }
 
   // Compute allowed menu items reactive to currentUser changes
-  /** @type {Array<{ id: string, label: string, icon: string }>} */
-  const allowedMenuItems = $derived(
+  const allowedMenuItems = $derived<MenuItem[]>(
     (() => {
       if (!currentUser) return [];
       const role = currentUser.role;
-      /** @type {Array<{ id: string, label: string, icon: string }>} */
-      const items = [];
+      const items: MenuItem[] = [];
       
       // Platform operations views
       if (role === 'system_admin' || role === 'platform_operator') {

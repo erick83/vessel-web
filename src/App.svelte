@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import Sidebar from './lib/Sidebar.svelte';
   import InboxView from './lib/InboxView.svelte';
@@ -8,29 +8,23 @@
   import OrdersView from './lib/OrdersView.svelte';
   import LoginView from './lib/LoginView.svelte';
   import AdminView from './lib/AdminView.svelte';
+  import type { User, AuthData } from './types';
 
   // Auth & View state
-  /** @type {import('./types').User | null} */
-  let currentUser = $state(null);
-  /** @type {string} */
-  let currentView = $state('login');
-  /** @type {string} */
-  let topSearch = $state('');
-  /** @type {boolean} */
-  let showProfileDropdown = $state(false);
+  let currentUser = $state<User | null>(null);
+  let currentView = $state<string>('login');
+  let topSearch = $state<string>('');
+  let showProfileDropdown = $state<boolean>(false);
 
   // WebSocket global state
-  let wsConnected = $state(false);
-  /** @type {WebSocket | null} */
-  let ws = null;
-  /** @type {any} */
-  let reconnectTimeout = null;
+  let wsConnected = $state<boolean>(false);
+  let ws: WebSocket | null = null;
+  let reconnectTimeout: any = null;
 
   /**
    * Connect to WebSocket globally
-   * @param {string} token
    */
-  function connectWebSocket(token) {
+  function connectWebSocket(token: string) {
     if (ws) {
       try { ws.close(); } catch (e) {}
     }
@@ -75,7 +69,7 @@
           const auth = localStorage.getItem('vessel_auth');
           if (auth) {
             try {
-              const data = JSON.parse(auth);
+              const data = JSON.parse(auth) as AuthData;
               connectWebSocket(data.token);
             } catch (e) {}
           }
@@ -90,7 +84,7 @@
       const auth = localStorage.getItem('vessel_auth');
       if (auth) {
         try {
-          const data = JSON.parse(auth);
+          const data = JSON.parse(auth) as AuthData;
           connectWebSocket(data.token);
         } catch (e) {}
       }
@@ -107,14 +101,12 @@
   });
 
   // System Admin Tenant context selector
-  /** @type {Array<{ id: string, name: string }>} */
-  const systemTenants = [
+  const systemTenants: Array<{ id: string; name: string }> = [
     { id: '550e8400-e29b-41d4-a716-446655440000', name: 'AutoParts C.A. (Demo Tenant)' },
     { id: '550e8400-e29b-41d4-a716-446655440001', name: 'Ferreteria Central' },
     { id: '550e8400-e29b-41d4-a716-446655440002', name: 'Inversiones Tulipán' }
   ];
-  /** @type {string} */
-  let activeTenantId = $state('550e8400-e29b-41d4-a716-446655440000');
+  let activeTenantId = $state<string>('550e8400-e29b-41d4-a716-446655440000');
 
   // Handle updates to routing hash from currentView
   $effect(() => {
@@ -133,8 +125,7 @@
       const auth = localStorage.getItem('vessel_auth');
       if (auth) {
         try {
-          /** @type {import('./types').AuthData} */
-          const data = JSON.parse(auth);
+          const data = JSON.parse(auth) as AuthData;
           currentUser = data.user;
         } catch (e) {
           localStorage.removeItem('vessel_auth');
@@ -188,9 +179,8 @@
 
   /**
    * Handles user login completion.
-   * @param {import('./types').AuthData} authData
    */
-  function handleLogin(authData) {
+  function handleLogin(authData: AuthData) {
     currentUser = authData.user;
     const homeView = currentUser.role === 'platform_operator' ? 'admin' : 'inbox';
     window.location.hash = `#/${homeView}`;

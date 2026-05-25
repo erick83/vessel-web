@@ -1,6 +1,7 @@
-<script>
-  /** @type {import('../types').Tenant[]} */
-  let tenants = $state([
+<script lang="ts">
+  import type { Tenant, AdminLog } from '../types';
+
+  let tenants = $state<Tenant[]>([
     { id: '1', name: 'AutoParts C.A.', slug: 'autoparts', status: 'active', plan: 'Enterprise', created_at: '2026-02-15' },
     { id: '2', name: 'Ferreteria Central', slug: 'ferrecentra', status: 'active', plan: 'Growth', created_at: '2026-03-01' },
     { id: '3', name: 'Inversiones Tulipán', slug: 'tulipan', status: 'active', plan: 'Starter', created_at: '2026-04-10' },
@@ -8,29 +9,23 @@
     { id: '5', name: 'Textiles El Globo', slug: 'elglobo', status: 'provisioning', plan: 'Starter', created_at: '2026-05-24' }
   ]);
 
-  /** @type {import('../types').AdminLog[]} */
-  let adminLogs = $state([
+  let adminLogs = $state<AdminLog[]>([
     { time: '18:42:01', event: 'Tenant "Textiles El Globo" registration initiated', type: 'system' },
     { time: '18:35:10', event: 'Payment Gateway config updated for "Ferreteria Central"', type: 'action' },
     { time: '18:22:45', event: 'Daily database replication task completed successfully', type: 'success' },
     { time: '17:01:12', event: 'Tenant "Droguería FarmaRed" suspended (unpaid invoice)', type: 'warning' }
   ]);
 
-  /** @type {boolean} */
-  let showCreateModal = $state(false);
-  /** @type {string} */
-  let newTenantName = $state('');
-  /** @type {string} */
-  let newTenantSlug = $state('');
-  /** @type {'Starter' | 'Growth' | 'Enterprise'} */
-  let newTenantPlan = $state('Growth');
-  /** @type {boolean} */
-  let isCreating = $state(false);
+  let showCreateModal = $state<boolean>(false);
+  let newTenantName = $state<string>('');
+  let newTenantSlug = $state<string>('');
+  let newTenantPlan = $state<'Starter' | 'Growth' | 'Enterprise'>('Growth');
+  let isCreating = $state<boolean>(false);
 
   /**
    * Opens the Create Tenant modal and resets its values.
    */
-  function openCreateModal() {
+  function openCreateModal(): void {
     newTenantName = '';
     newTenantSlug = '';
     newTenantPlan = 'Growth';
@@ -39,9 +34,8 @@
 
   /**
    * Handle Create Tenant Submission
-   * @param {SubmitEvent} e
    */
-  function handleCreateTenant(e) {
+  function handleCreateTenant(e: SubmitEvent): void {
     e.preventDefault();
     if (!newTenantName || !newTenantSlug) return;
 
@@ -49,8 +43,7 @@
     
     // Simulate tenant provisioning endpoint POST /api/v1/admin/tenants
     setTimeout(() => {
-      /** @type {import('../types').Tenant} */
-      const newTenant = {
+      const newTenant: Tenant = {
         id: (tenants.length + 1).toString(),
         name: newTenantName,
         slug: newTenantSlug.toLowerCase().replace(/[^a-z0-9]/g, ''),
@@ -74,12 +67,10 @@
 
   /**
    * Toggle tenant active/suspended status
-   * @param {string} id
    */
-  function toggleTenantStatus(id) {
+  function toggleTenantStatus(id: string): void {
     tenants = tenants.map(t => {
       if (t.id === id) {
-        /** @type {'active' | 'suspended'} */
         const nextStatus = t.status === 'active' ? 'suspended' : 'active';
         // Add log
         adminLogs = [
@@ -98,9 +89,8 @@
 
   /**
    * Delete / Deprovision tenant
-   * @param {string} id
    */
-  function deleteTenant(id) {
+  function deleteTenant(id: string): void {
     const tenant = tenants.find(t => t.id === id);
     if (!tenant) return;
     if (confirm(`Are you sure you want to completely deprovision and delete tenant "${tenant.name}"?`)) {

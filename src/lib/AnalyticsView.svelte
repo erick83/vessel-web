@@ -1,8 +1,37 @@
-<script>
-  let selectedRange = $state('Today');
+<script lang="ts">
+  let selectedRange = $state<string>('Today');
+
+  interface KPI {
+    title: string;
+    value: string;
+    change: string;
+    isUp: boolean | null;
+    icon: string;
+  }
+
+  interface Leader {
+    name: string;
+    initial: string;
+    orders: number;
+    amount: string;
+    progress: number;
+    color: string;
+  }
+
+  interface Activity {
+    time: string;
+    type: string;
+    text: string;
+  }
+
+  interface RRTeam {
+    name: string;
+    value: number;
+    color: string;
+  }
 
   // KPI Metrics
-  const kpis = [
+  const kpis: KPI[] = [
     { title: 'Total Sales', value: '$128,430.00', change: '+12.5%', isUp: true, icon: 'payments' },
     { title: 'Conversion Rate', value: '24.8%', change: '+3.2%', isUp: true, icon: 'conversion_path' },
     { title: 'Avg. Response Time', value: '1m 12s', change: '-0.8s', isUp: false, icon: 'timer' },
@@ -10,14 +39,14 @@
   ];
 
   // Leaderboard data
-  const leaders = [
+  const leaders: Leader[] = [
     { name: 'Jane Doe', initial: 'JD', orders: 24, amount: '$4.2k', progress: 85, color: 'var(--action-green)' },
     { name: 'Mark Smith', initial: 'MS', orders: 19, amount: '$3.1k', progress: 65, color: 'var(--secondary)' },
     { name: 'Anita Lee', initial: 'AL', orders: 15, amount: '$2.8k', progress: 50, color: 'var(--secondary)' }
   ];
 
   // Live activities
-  const activities = [
+  const activities: Activity[] = [
     { time: '2 mins ago', type: 'success', text: 'Venta Cerrada! Order #8922 confirmed for $540.00 by Jane Doe.' },
     { time: '5 mins ago', type: 'pending', text: 'New Order #8923 created for Pastilla Bosch. Pending payment.' },
     { time: '12 mins ago', type: 'success', text: 'Payment link verified for customer Carlos Mendoza.' },
@@ -25,7 +54,7 @@
   ];
 
   // Round-Robin Capacity
-  const rrTeams = [
+  const rrTeams: RRTeam[] = [
     { name: 'Sales Team A', value: 90, color: 'var(--action-green)' },
     { name: 'Support Hub', value: 65, color: 'var(--secondary)' },
     { name: 'Premium Concierge', value: 40, color: 'var(--secondary)' },
