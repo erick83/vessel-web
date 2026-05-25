@@ -1,55 +1,96 @@
 <script>
-  // Receive currentUser from parent
-  let { currentUser = { role: 'agent' } } = $props();
+  /**
+   * @typedef {Object} SettingsProps
+   * @property {import('../types').User | null} currentUser
+   */
 
-  // Active tab state
+  /** @type {SettingsProps} */
+  let { currentUser = null } = $props();
+
+  /** @type {'erp' | 'whatsapp' | 'gateways'} */
   let activeTab = $state('erp');
 
   // ERP Tab State
+  /** @type {string} */
   let connectorType = $state('Saint Enterprise');
+  /** @type {string} */
   let apiKey = $state('vessel_live_pk_8b2190c8a9d12347bc9812');
+  /** @type {boolean} */
   let showKey = $state(false);
+  /** @type {string} */
   let serverIp = $state('192.168.1.10');
+  /** @type {string} */
   let serverPort = $state('8080');
+  /** @type {string} */
   let syncFrequency = $state('Every 5 minutes');
+  /** @type {boolean} */
   let syncInventory = $state(true);
+  /** @type {boolean} */
   let syncPrices = $state(true);
+  /** @type {boolean} */
   let syncCustomers = $state(false);
+  /** @type {boolean} */
   let syncSales = $state(true);
+  /** @type {boolean} */
   let isTestingConnection = $state(false);
+  /** @type {string} */
   let testConnectionResult = $state('');
+  /** @type {boolean} */
   let isSyncing = $state(false);
 
   // WhatsApp Tab State
+  /** @type {string} */
   let waPhoneNumberId = $state('194882194881923');
+  /** @type {string} */
   let waGraphToken = $state('EAAD7bZCQkG48BAO7pZB11ZCDZB12547bZCsZA37H59...[Encrypted]');
+  /** @type {string} */
   let waVerifyToken = $state('vessel_verify_token_prod_99218');
+  /** @type {boolean} */
   let showWaToken = $state(false);
+  /** @type {boolean} */
   let isSavingWa = $state(false);
 
   // Payment Gateways Tab State
-  let selectedGateway = $state('ramblay'); // 'ramblay', 'pagoflash', 'binance'
+  /** @type {'ramblay' | 'binance'} */
+  let selectedGateway = $state('ramblay');
   
   // Ramblay states
+  /** @type {string} */
   let ramApiUrl = $state('https://api.ramblay.com/v1');
+  /** @type {string} */
   let ramApiKey = $state('pk_ramblay_81b29e00c3b');
+  /** @type {string} */
   let ramApiSecret = $state('sh_sec_991823abce81283');
+  /** @type {boolean} */
   let ramActive = $state(true);
+  /** @type {boolean} */
   let showRamSecret = $state(false);
 
   // Binance states
+  /** @type {string} */
   let binApiUrl = $state('https://api.binance.com/sapi/v1');
+  /** @type {string} */
   let binApiKey = $state('pk_binance_99b03120ff9a');
+  /** @type {string} */
   let binApiSecret = $state('sh_sec_binance_77812bc881');
+  /** @type {boolean} */
   let binActive = $state(false);
+  /** @type {boolean} */
   let showBinSecret = $state(false);
 
+  /** @type {boolean} */
   let isSavingGateway = $state(false);
 
   // Common notification alert
+  /** @type {boolean} */
   let showSuccessAlert = $state(false);
+  /** @type {string} */
   let successAlertMsg = $state('');
 
+  /**
+   * Triggers the success alert display.
+   * @param {string} msg
+   */
   function triggerSuccessAlert(msg) {
     successAlertMsg = msg;
     showSuccessAlert = true;
@@ -58,6 +99,9 @@
     }, 3000);
   }
 
+  /**
+   * Tests the ERP connector connection.
+   */
   function testConnection() {
     isTestingConnection = true;
     testConnectionResult = '';
@@ -68,6 +112,9 @@
     }, 1200);
   }
 
+  /**
+   * Simulates running a manual synchronization.
+   */
   function runManualSync() {
     isSyncing = true;
     
@@ -77,6 +124,10 @@
     }, 1500);
   }
 
+  /**
+   * Handles saving the WhatsApp configuration.
+   * @param {SubmitEvent} e
+   */
   function handleSaveWhatsApp(e) {
     e.preventDefault();
     isSavingWa = true;
@@ -86,6 +137,10 @@
     }, 1000);
   }
 
+  /**
+   * Handles saving the gateway configurations.
+   * @param {SubmitEvent} e
+   */
   function handleSaveGateway(e) {
     e.preventDefault();
     isSavingGateway = true;
@@ -96,7 +151,8 @@
   }
 
   // Role check computed value
-  const hasConfigAccess = $derived(['owner', 'tenant_admin', 'system_admin'].includes(currentUser.role));
+  /** @type {boolean} */
+  const hasConfigAccess = $derived(!!currentUser && ['owner', 'tenant_admin', 'system_admin'].includes(currentUser.role));
 </script>
 
 <div class="settings-view custom-scrollbar">

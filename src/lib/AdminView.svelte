@@ -1,5 +1,5 @@
 <script>
-  // In-memory mock tenants database
+  /** @type {import('../types').Tenant[]} */
   let tenants = $state([
     { id: '1', name: 'AutoParts C.A.', slug: 'autoparts', status: 'active', plan: 'Enterprise', created_at: '2026-02-15' },
     { id: '2', name: 'Ferreteria Central', slug: 'ferrecentra', status: 'active', plan: 'Growth', created_at: '2026-03-01' },
@@ -8,7 +8,7 @@
     { id: '5', name: 'Textiles El Globo', slug: 'elglobo', status: 'provisioning', plan: 'Starter', created_at: '2026-05-24' }
   ]);
 
-  // Logs for administration audit
+  /** @type {import('../types').AdminLog[]} */
   let adminLogs = $state([
     { time: '18:42:01', event: 'Tenant "Textiles El Globo" registration initiated', type: 'system' },
     { time: '18:35:10', event: 'Payment Gateway config updated for "Ferreteria Central"', type: 'action' },
@@ -16,13 +16,20 @@
     { time: '17:01:12', event: 'Tenant "Droguería FarmaRed" suspended (unpaid invoice)', type: 'warning' }
   ]);
 
-  // Modal & form states
+  /** @type {boolean} */
   let showCreateModal = $state(false);
+  /** @type {string} */
   let newTenantName = $state('');
+  /** @type {string} */
   let newTenantSlug = $state('');
+  /** @type {'Starter' | 'Growth' | 'Enterprise'} */
   let newTenantPlan = $state('Growth');
+  /** @type {boolean} */
   let isCreating = $state(false);
 
+  /**
+   * Opens the Create Tenant modal and resets its values.
+   */
   function openCreateModal() {
     newTenantName = '';
     newTenantSlug = '';
@@ -30,6 +37,10 @@
     showCreateModal = true;
   }
 
+  /**
+   * Handle Create Tenant Submission
+   * @param {SubmitEvent} e
+   */
   function handleCreateTenant(e) {
     e.preventDefault();
     if (!newTenantName || !newTenantSlug) return;
@@ -38,6 +49,7 @@
     
     // Simulate tenant provisioning endpoint POST /api/v1/admin/tenants
     setTimeout(() => {
+      /** @type {import('../types').Tenant} */
       const newTenant = {
         id: (tenants.length + 1).toString(),
         name: newTenantName,
@@ -60,9 +72,14 @@
     }, 1500);
   }
 
+  /**
+   * Toggle tenant active/suspended status
+   * @param {string} id
+   */
   function toggleTenantStatus(id) {
     tenants = tenants.map(t => {
       if (t.id === id) {
+        /** @type {'active' | 'suspended'} */
         const nextStatus = t.status === 'active' ? 'suspended' : 'active';
         // Add log
         adminLogs = [
@@ -79,6 +96,10 @@
     });
   }
 
+  /**
+   * Delete / Deprovision tenant
+   * @param {string} id
+   */
   function deleteTenant(id) {
     const tenant = tenants.find(t => t.id === id);
     if (!tenant) return;

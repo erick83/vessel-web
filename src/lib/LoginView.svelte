@@ -1,14 +1,24 @@
 <script>
-  // Destructure props: onLogin handler
+  /**
+   * @typedef {Object} LoginProps
+   * @property {(auth: import('../types').AuthData) => void} onLogin
+   */
+
+  /** @type {LoginProps} */
   let { onLogin } = $props();
 
+  /** @type {string} */
   let email = $state('');
+  /** @type {string} */
   let password = $state('');
+  /** @type {string} */
   let errorMsg = $state('');
+  /** @type {boolean} */
   let isSubmitting = $state(false);
+  /** @type {boolean} */
   let showPassword = $state(false);
 
-  // Demo accounts data
+  /** @type {import('../types').DemoAccount[]} */
   const demoAccounts = [
     { label: 'Agent', email: 'pedro@demo.com', password: 'demo123', role: 'agent', name: 'Pedro Ramirez' },
     { label: 'Admin', email: 'maria@demo.com', password: 'demo123', role: 'admin', name: 'Maria Delgado' },
@@ -17,14 +27,32 @@
     { label: 'Operator', email: 'operator@vesselcrm.com', password: 'demo123', role: 'platform_operator', name: 'Operator Central' }
   ];
 
-  // Auto-fill form from helper
+  /**
+   * Auto-fill form from helper
+   * @param {import('../types').DemoAccount} account
+   */
   function selectDemoAccount(account) {
     email = account.email;
     password = account.password;
     errorMsg = '';
   }
 
-  // Handle Form Submission
+  /** @type {string} */
+  const API_BASE = 'http://localhost:8080/api/v1';
+
+  /**
+   * @param {string} role
+   * @returns {string}
+   */
+  function getLoginEndpoint(role) {
+    const adminRoles = ['system_admin', 'platform_operator'];
+    return adminRoles.includes(role) ? `${API_BASE}/admin/login` : `${API_BASE}/auth/login`;
+  }
+
+  /**
+   * Handle Form Submission
+   * @param {SubmitEvent} e
+   */
   async function handleSubmit(e) {
     e.preventDefault();
     if (!email || !password) {
@@ -35,42 +63,34 @@
     isSubmitting = true;
     errorMsg = '';
 
-    // Simulate Network Request to /api/v1/auth/login or /api/v1/admin/login
-    setTimeout(() => {
-      isSubmitting = false;
+    try {
+      // Use /admin/login for system_admin/platform_operator, /auth/login for others
+      const found = demoAccounts.find(acc => acc.email.toLowerCase() === email.toLowerCase());
+      const loginUrl = found ? getLoginEndpoint(found.role) : `${API_BASE}/auth/login`;
 
-      // Local validation matching the credentials
-      let foundAccount = demoAccounts.find(
-        acc => acc.email.toLowerCase() === email.toLowerCase() && acc.password === password
-      );
+      const response = await fetch(loginUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
 
-      if (foundAccount) {
-        // Success
-        const userPayload = {
-          id: foundAccount.role === 'system_admin' ? '550e8400-e29b-41d4-a716-446655440003' : '550e8400-e29b-41d4-a716-446655440005',
-          tenant_id: foundAccount.role === 'system_admin' ? null : '550e8400-e29b-41d4-a716-446655440000',
-          full_name: foundAccount.name,
-          email: foundAccount.email,
-          role: foundAccount.role,
-          avatar_url: null,
-          is_online: true
-        };
-
-        const authData = {
-          token: 'mock-jwt-token-xyz-123',
-          refresh_token: 'mock-refresh-token-abc-456',
-          user: userPayload
-        };
-
-        // Save to localStorage
-        localStorage.setItem('vessel_auth', JSON.stringify(authData));
-
-        // Call callback
-        onLogin(authData);
-      } else {
-        errorMsg = 'Invalid email or password';
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body?.error?.message || `Login failed (${response.status})`);
       }
-    }, 800);
+
+      const authData = await response.json();
+
+      if (!authData.token || !authData.user) {
+        throw new Error('Invalid response from server');
+      }
+
+      localStorage.setItem('vessel_auth', JSON.stringify(authData));
+      onLogin(authData);
+    } catch (err) {
+      errorMsg = err instanceof Error ? err.message : 'Network error, please try again';
+      isSubmitting = false;
+    }
   }
 </script>
 

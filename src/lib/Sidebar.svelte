@@ -1,11 +1,21 @@
 <script>
+  /**
+   * @typedef {Object} SidebarProps
+   * @property {string} currentView
+   * @property {import('../types').User | null} currentUser
+   * @property {(() => void) | null} onSignOut
+   */
+
+  /** @type {SidebarProps} */
   let { currentView = $bindable(), currentUser = null, onSignOut = null } = $props();
 
   // Compute allowed menu items reactive to currentUser changes
+  /** @type {Array<{ id: string, label: string, icon: string }>} */
   const allowedMenuItems = $derived(
     (() => {
       if (!currentUser) return [];
       const role = currentUser.role;
+      /** @type {Array<{ id: string, label: string, icon: string }>} */
       const items = [];
       
       // Platform operations views

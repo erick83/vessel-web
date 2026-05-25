@@ -96,6 +96,10 @@
     })
   );
 
+  /**
+   * Selects an order by its ID.
+   * @param {string} orderId
+   */
   function selectOrder(orderId) {
     selectedOrderId = orderId;
   }

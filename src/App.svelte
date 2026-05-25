@@ -10,17 +10,23 @@
   import AdminView from './lib/AdminView.svelte';
 
   // Auth & View state
+  /** @type {import('./types').User | null} */
   let currentUser = $state(null);
+  /** @type {string} */
   let currentView = $state('login');
+  /** @type {string} */
   let topSearch = $state('');
+  /** @type {boolean} */
   let showProfileDropdown = $state(false);
 
   // System Admin Tenant context selector
+  /** @type {Array<{ id: string, name: string }>} */
   const systemTenants = [
     { id: '550e8400-e29b-41d4-a716-446655440000', name: 'AutoParts C.A. (Demo Tenant)' },
     { id: '550e8400-e29b-41d4-a716-446655440001', name: 'Ferreteria Central' },
     { id: '550e8400-e29b-41d4-a716-446655440002', name: 'Inversiones Tulipán' }
   ];
+  /** @type {string} */
   let activeTenantId = $state('550e8400-e29b-41d4-a716-446655440000');
 
   // Handle updates to routing hash from currentView
@@ -40,6 +46,7 @@
       const auth = localStorage.getItem('vessel_auth');
       if (auth) {
         try {
+          /** @type {import('./types').AuthData} */
           const data = JSON.parse(auth);
           currentUser = data.user;
         } catch (e) {
@@ -92,7 +99,10 @@
     }
   }
 
-  // Auth operations
+  /**
+   * Handles user login completion.
+   * @param {import('./types').AuthData} authData
+   */
   function handleLogin(authData) {
     currentUser = authData.user;
     const homeView = currentUser.role === 'platform_operator' ? 'admin' : 'inbox';
@@ -100,6 +110,9 @@
     currentView = homeView;
   }
 
+  /**
+   * Handles signing out the user.
+   */
   function handleSignOut() {
     localStorage.removeItem('vessel_auth');
     currentUser = null;
