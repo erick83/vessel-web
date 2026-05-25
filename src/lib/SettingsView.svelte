@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { User } from '../types';
+  import type { User } from '../models/user';
 
   interface SettingsProps {
     currentUser?: User | null;

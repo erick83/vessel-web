@@ -8,7 +8,7 @@
   import OrdersView from './lib/OrdersView.svelte';
   import LoginView from './lib/LoginView.svelte';
   import AdminView from './lib/AdminView.svelte';
-  import type { User, AuthData } from './types';
+  import type { User, AuthData } from './models/user';
 
   // Auth & View state
   let currentUser = $state<User | null>(null);

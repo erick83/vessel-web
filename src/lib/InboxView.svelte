@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { User, Product } from "../types";
+  import type { User } from "../models/user";
+  import type { Product } from "../models/product";
 
   // Svelte 5 Props and Runes
   interface InboxProps {

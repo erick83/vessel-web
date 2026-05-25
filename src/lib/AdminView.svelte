@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Tenant, AdminLog } from '../types';
+  import type { Tenant, AdminLog } from '../models/tenant';
 
   let tenants = $state<Tenant[]>([
     { id: '1', name: 'AutoParts C.A.', slug: 'autoparts', status: 'active', plan: 'Enterprise', created_at: '2026-02-15' },

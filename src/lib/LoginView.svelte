@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AuthData, DemoAccount } from '../types';
+  import type { AuthData, DemoAccount } from '../models/user';
 
   interface LoginProps {
     onLogin: (auth: AuthData) => void;
