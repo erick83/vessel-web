@@ -40,9 +40,9 @@
   /** @type {string} */
   let paymentMethod = $state('C2P');
   /** @type {number} */
-  let paymentAmount = $state(45.00);
+  let paymentAmount = $state(0.00);
   /** @type {string} */
-  let paymentPhone = $state('+58 412-555-0192');
+  let paymentPhone = $state('');
   /** @type {string} */
   let paymentBank = $state('0102');
   
@@ -52,17 +52,19 @@
   /** @type {boolean} */
   let isGreenAlertVisible = $state(false);
   /** @type {string} */
-  let latestRef = $state('8291');
+  let latestRef = $state('');
   /** @type {string} */
   let currentRef = $state('');
+
+  // Customer stats state
+  /** @type {number} */
+  let customerLTV = $state(0.00);
+  /** @type {string} */
+  let customerLastOrderDate = $state('N/A');
   
   // Search catalog state
   /** @type {string} */
   let catalogSearch = $state('');
-
-  // Mode states
-  /** @type {boolean} */
-  let isOfflineMode = $state(false);
 
   // Options dropdown state
   /** @type {boolean} */
@@ -81,37 +83,12 @@
   /** @type {string} */
   let newMessage = $state('');
 
-  // Mock catalog products fallback (Aligned with seed database IDs)
-  const mockCatalogProducts = [
-    { id: 'dddddddd-dddd-dddd-dddd-dddddddddd01', name: 'Brake Pad Set - Toyota Corolla 2015', price: 45.00, stock: 40, category: 'Braking', sku: 'BP-TOY-2015', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCDcVZDjz5981HmGg6HPWmS_nHxzMJkpGFa6tJhIJwrBVYhI6IQ50aeQndH-1WfhjW3rRlYtV_bKXdI22Ddh5LnLHvfzaj-LjsGqlZ4SI9E717PDuGyI4jRtYjtGjWSyaePmuiXsckmsredkDWyyBHkkJ_-fxehKEbfbtmaaDNaz-S1FWEubUE009ThBmWb3pp66hiY4oyID6hkFfHlN1iPOYacBwCyVTPicWGdYH-OA8DJwkr4cQ61jw907idE01rADuFuxItht_s' },
-    { id: 'dddddddd-dddd-dddd-dddd-dddddddddd02', name: 'Brake Disc - Front', price: 65.00, stock: 15, category: 'Braking', sku: 'BD-FRONT-001', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBJxrV_9_qhoWCIdsGHnaAMHLtIfkE86Nl44F9IoNcFX6eoPUKvcRRWKF345VhR0_a-15A548NxpFDEQE7OfkHzbXoQHFwJbcn8sZjMuz7NP3LtWfw64rio0U7AlFsKBe_w-wpTiI6qmOA5-LaxbVE03x6HlPeyDG7aeGDEKkIORgP0t3yn_PEKIAyD0_DTYog_JGNW_eExfoR1-XwHgEzJZUaBYoa3hxVirSKc5IVZfmezGG0iaBT5vaIX1QsjKJQ0gH0JtXBeGvg' },
-    { id: 'dddddddd-dddd-dddd-dddd-dddddddddd03', name: 'Oil Filter - Universal', price: 8.50, stock: 200, category: 'Engine Systems', sku: 'OF-UNI-001', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCV4vw746tDYaOxNJ8Z3vy-BspmO_7AhEgS3SUkJ9N44Ci0PQN-vOKV5TbOY-1bCyhPebZe-GL-DcAwkC-nwoCqIyB_ipnEa2OlaehmIwWFNd6xmXgbB8yx6BN_7O_kNFRdDaCngT-X4kqaV6GvwJYPJhZGaB1rERoJDM85ikYzn_oZfb2cmNps-gk3UmQUqmn1Awm-XlRI0pIJnMAMk4Xh7s_q8sLxxrUhuejFoCTXwMmOdCZsGehWZHWg9o-5r1b8ibWqkNJYtiA' },
-    { id: 'dddddddd-dddd-dddd-dddd-dddddddddd04', name: 'Spark Plug Set (4pcs)', price: 22.00, stock: 60, category: 'Engine Systems', sku: 'SP-SET-001', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCMppkKlF-YKgTEhfmDIYmW2B17LVYvYXtm3mYkjA64ShcfMk2if1bZm5GNoOKQ4iWzz-nNBd1Euu5tasdq9oOM4X9oaHPpqLVjaH3RnRAfNBp_4kqLWiSb7ek5EnPguZtWxWznADNemit-gSRowUQu6zfbJ7Wa1KjgID9_jvvX7wRkpaZ1LEV64gt_k14yJNVU5ZI5JxCIOFAnET-RQuR4yi5O3bOF5f_EmiZgM4_cihvj608AyRP1I6M3cip_8tQPyUTRO6C3Rw8' }
-  ];
-
-  // Mock threads fallback (Aligned with seed database customer IDs)
-  const mockThreads = [
-    { id: '550e8400-e29b-41d4-a716-446655440003', customerId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', name: 'Pedro Ramirez', phone: '+58 414-123-4567', lastMessage: '¿Tienes la pastilla de freno Corolla 2015?', time: '14:22', unread: true, priority: 'High Priority', status: 'active', tags: ['VIP CLIENT', 'TOYOTA OWNER'] },
-    { id: '550e8400-e29b-41d4-a716-446655440004', customerId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', name: 'Ana Martinez', phone: '+58 424-123-4568', lastMessage: 'Confirmed payment of $45.00', time: '14:05', unread: false, priority: '', status: 'closed', tags: ['NEW'] },
-    { id: '550e8400-e29b-41d4-a716-446655440005', customerId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', name: 'Distribuidora Autopartes', phone: '+58 212-555-3211', lastMessage: 'Typing...', time: '13:58', unread: false, priority: 'Medium', status: 'active', tags: ['WHOLESALER'] }
-  ];
-
-  // Mock messages fallback
-  const mockMessages = [
-    { id: 'm1', sender: 'customer', text: 'Buenas tardes, ¿tienes disponibilidad de pastillas de freno para un Corolla 2015?', time: '14:15' },
-    { id: 'm2', sender: 'agent', text: 'Hola Pedro, ¡un gusto saludarte! Sí, tenemos disponibilidad. Te envío las opciones que manejamos actualmente.', time: '14:16', read: true }
-  ];
-
   // Derived active thread reference
   const activeThread = $derived(threads.find(t => t.id === activeThreadId));
 
-  // Search catalog filter logic (active when offline, otherwise search queries API)
+  // Search catalog filter logic
   /** @type {any[]} */
-  let filteredProducts = $derived(
-    isOfflineMode 
-      ? mockCatalogProducts.filter(p => p.name.toLowerCase().includes(catalogSearch.toLowerCase()) || p.sku.toLowerCase().includes(catalogSearch.toLowerCase()))
-      : catalogProducts
-  );
+  let filteredProducts = $derived(catalogProducts);
 
   const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1';
 
@@ -171,8 +148,7 @@
       if (response.status === 204) return null;
       return await response.json();
     } catch (e) {
-      console.warn(`API call to ${path} failed, falling back to offline mock mode:`, e);
-      isOfflineMode = true;
+      console.error(`API call to ${path} failed:`, e);
       throw e;
     }
   }
@@ -271,8 +247,6 @@
         products = prodIds.map(id => {
           const found = catalogProducts.find(p => p.id === id);
           if (found) return found;
-          const mockFound = mockCatalogProducts.find(p => p.id === id);
-          if (mockFound) return mockFound;
 
           // Create placeholder and fetch asynchronously
           const placeholder = { id, name: 'Cargando producto...', price: 0, stock: 0, image: '', sku: '' };
@@ -311,11 +285,10 @@
       const res = await apiCall(`/threads?status=${activeTab}`);
       if (res && res.data) {
         threads = res.data.map(normalizeThread);
-        isOfflineMode = false;
       }
     } catch (e) {
-      // Fallback
-      threads = mockThreads;
+      console.error("Failed to fetch threads:", e);
+      threads = [];
     }
   }
 
@@ -331,8 +304,8 @@
         messages = res.data.slice().reverse().map(normalizeMessage);
       }
     } catch (e) {
-      // Fallback
-      messages = mockMessages;
+      console.error("Failed to fetch messages:", e);
+      messages = [];
     }
   }
 
@@ -390,10 +363,57 @@
     
     // Pre-fill payment phone number from customer phone
     const selected = threads.find(t => t.id === threadId);
-    if (selected && selected.phone) {
-      paymentPhone = selected.phone;
+    if (selected) {
+      paymentPhone = selected.phone || '';
+      fetchCustomerStats(selected.customerId);
+    } else {
+      paymentPhone = '';
     }
   }
+
+  /**
+   * Fetch orders and calculate customer stats (LTV and last order date)
+   * @param {string} customerId
+   */
+  async function fetchCustomerStats(customerId) {
+    if (!customerId) {
+      customerLTV = 0.00;
+      customerLastOrderDate = 'N/A';
+      return;
+    }
+    try {
+      const res = await apiCall(`/orders?limit=100`);
+      if (res && res.data) {
+        const customerOrders = res.data.filter(o => o.customer_id === customerId);
+        const paidOrders = customerOrders.filter(o => o.status === 'paid');
+        customerLTV = paidOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+
+        if (customerOrders.length > 0) {
+          const latestOrder = customerOrders[0];
+          const d = new Date(latestOrder.created_at);
+          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          customerLastOrderDate = `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+        } else {
+          customerLastOrderDate = 'N/A';
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to fetch customer stats:", e);
+      customerLTV = 0.00;
+      customerLastOrderDate = 'N/A';
+    }
+  }
+
+  // Watch active customer to update LTV and Last Order stats
+  $effect(() => {
+    const customerId = activeThread?.customerId;
+    if (customerId) {
+      fetchCustomerStats(customerId);
+    } else {
+      customerLTV = 0.00;
+      customerLastOrderDate = 'N/A';
+    }
+  });
 
   // Change thread priority on the backend
   /**
@@ -409,11 +429,7 @@
       });
       fetchThreads();
     } catch (e) {
-      // Fallback
-      const active = threads.find(t => t.id === activeThreadId);
-      if (active) {
-        active.priority = priority.toUpperCase();
-      }
+      console.error("Failed to change priority:", e);
     }
   }
 
@@ -445,12 +461,7 @@
         }
       }, 150);
     } catch (e) {
-      // Fallback
-      const active = threads.find(t => t.id === activeThreadId);
-      if (active) {
-        active.status = status;
-        fetchThreads();
-      }
+      console.error("Failed to change status:", e);
     }
   }
 
@@ -530,8 +541,7 @@
   async function sendCatalogOptions() {
     if (!activeThreadId) return;
     
-    // Choose catalog items to send (first two)
-    const items = isOfflineMode ? mockCatalogProducts : catalogProducts;
+    const items = catalogProducts;
     if (items.length === 0) return;
     
     const prodIds = [items[0].id];
@@ -544,15 +554,7 @@
       });
       fetchMessages(activeThreadId);
     } catch (e) {
-      // Fallback
-      messages.push({
-        id: Date.now().toString(),
-        sender: 'agent',
-        text: 'Opciones de Pastillas de Freno disponibles en Catálogo:',
-        time: getCurrentTime(),
-        isCarousel: true,
-        products: [mockCatalogProducts[0], mockCatalogProducts[1]]
-      });
+      console.error("Failed to send catalog options carousel:", e);
     }
   }
 
@@ -569,7 +571,8 @@
 
     try {
       // Determine customer ID from active thread
-      const customerId = activeThread?.customerId || 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+      const customerId = activeThread?.customerId;
+      if (!customerId) throw new Error("No customer ID available on active thread");
 
       // Simulate/create order
       const orderRes = await apiCall('/orders', {
@@ -582,7 +585,8 @@
         })
       });
 
-      const orderId = orderRes?.id || '550e8400-e29b-41d4-a716-446655440020';
+      const orderId = orderRes?.id;
+      if (!orderId) throw new Error("Order creation did not return an order ID");
 
       // Create gateway payment link
       const payRes = await apiCall('/payments/links', {
@@ -597,7 +601,6 @@
       });
 
       currentRef = payRes?.external_ref || currentRef;
-      const payUrl = payRes?.external_url || `https://pay.vesselcrm.com/${currentRef}`;
 
       // Send payment link payload message
       await apiCall(`/threads/${activeThreadId}/messages/payment-link`, {
@@ -610,16 +613,7 @@
 
       fetchMessages(activeThreadId);
     } catch (e) {
-      // Offline fallback
-      messages.push({
-        id: Date.now().toString(),
-        sender: 'agent',
-        text: `💳 Link de Pago Generado ($${paymentAmount.toFixed(2)}): https://pay.vessel.com/c2p/${currentRef}\nMétodo: Pago Móvil C2P / Banco: ${paymentBank} / Telf: ${paymentPhone}`,
-        time: getCurrentTime(),
-        isPaymentLink: true,
-        amount: paymentAmount,
-        ref: currentRef
-      });
+      console.error("Failed to generate payment link:", e);
     }
 
     isPaymentModalOpen = false;
@@ -639,8 +633,8 @@
   // Simulate payment webhook receipt
   async function simulateWebhookPayment() {
     if (!currentRef) {
-      currentRef = latestRef;
-      paymentAmount = 45.00;
+      currentRef = latestRef || 'vsl_sim_' + Math.floor(1000 + Math.random() * 9000).toString() + '_' + Date.now().toString().slice(-4);
+      paymentAmount = paymentAmount || 0.00;
     }
 
     try {
@@ -655,26 +649,7 @@
       });
       // Backend will push websocket "payment:confirmed" to alert client, so we do not trigger locally.
     } catch (e) {
-      // Fallback
-      triggerSuccessAlert(`Pago Móvil Recibido: $${paymentAmount.toFixed(2)} (Ref: ${currentRef})`);
-      
-      // Update active thread state to closed
-      const active = threads.find(t => t.id === activeThreadId);
-      if (active) {
-        active.status = 'closed';
-        active.lastMessage = `Confirmed payment of $${paymentAmount.toFixed(2)}`;
-      }
-      
-      // Add success system message to chat
-      messages.push({
-        id: Date.now().toString(),
-        sender: 'system',
-        text: `✅ Pago Móvil VALIDADO - Referencia: ${currentRef} - Estado: Venta Cerrada ($${paymentAmount.toFixed(2)}). Despacho ordenado.`,
-        time: getCurrentTime()
-      });
-      
-      cart = [];
-      paymentLinkGenerated = false;
+      console.error("Failed to simulate webhook payment:", e);
     }
   }
 
@@ -692,27 +667,7 @@
       });
       fetchMessages(activeThreadId);
     } catch (e) {
-      // Fallback
-      messages.push({
-        id: Date.now().toString(),
-        sender: 'agent',
-        text: body,
-        time: getCurrentTime(),
-        read: false
-      });
-      
-      // Auto-reply simulation
-      setTimeout(() => {
-        const active = threads.find(t => t.id === activeThreadId);
-        if (active && active.status === 'active') {
-          messages.push({
-            id: Date.now().toString(),
-            sender: 'customer',
-            text: `Muchas gracias. ¿Si genero el Pago Móvil me despachan hoy mismo?`,
-            time: getCurrentTime()
-          });
-        }
-      }, 2000);
+      console.error("Failed to send message:", e);
     }
   }
 
@@ -755,6 +710,9 @@
               text: `✅ Pago Móvil CONFIRMADO vía Webhook - Monto: $${paymentAmount.toFixed(2)} - Ref: ${currentRef}. Despacho ordenado.`,
               time: getCurrentTime()
             });
+          }
+          if (activeThread?.customerId) {
+            fetchCustomerStats(activeThread.customerId);
           }
           cart = [];
           paymentLinkGenerated = false;
@@ -1036,11 +994,11 @@
         <div class="profile-stats">
           <div>
             <span class="stat-lbl">Lifetime Value</span>
-            <span class="stat-val font-data-mono">$1,240.50</span>
+            <span class="stat-val font-data-mono">${customerLTV.toFixed(2)}</span>
           </div>
           <div>
             <span class="stat-lbl">Last Order</span>
-            <span class="stat-val font-data-mono">12 Oct 2023</span>
+            <span class="stat-val font-data-mono">{customerLastOrderDate}</span>
           </div>
         </div>
       </div>
