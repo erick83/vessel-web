@@ -153,6 +153,9 @@
   // Role check computed value
   /** @type {boolean} */
   const hasConfigAccess = $derived(!!currentUser && ['owner', 'tenant_admin', 'system_admin'].includes(currentUser.role));
+
+  /** @type {string} */
+  const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1';
 </script>
 
 <div class="settings-view custom-scrollbar">
@@ -469,7 +472,7 @@
               placeholder="Custom verification token"
               required
             />
-            <span class="form-helper">Pass this verification string when connecting Meta Webhook triggers to `http://localhost:8080/api/v1/webhooks/whatsapp`.</span>
+            <span class="form-helper">Pass this verification string when connecting Meta Webhook triggers to `{API_BASE}/webhooks/whatsapp`.</span>
           </div>
 
           <div class="card-footer">

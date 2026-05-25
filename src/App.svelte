@@ -235,7 +235,7 @@
 
       <!-- Active View Router -->
       {#if currentView === 'inbox'}
-        <InboxView />
+        <InboxView currentUser={currentUser} activeTenantId={activeTenantId} />
       {:else if currentView === 'catalog'}
         <CatalogView />
       {:else if currentView === 'analytics'}

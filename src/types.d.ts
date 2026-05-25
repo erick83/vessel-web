@@ -37,3 +37,41 @@ export interface DemoAccount {
   role: 'owner' | 'admin' | 'agent' | 'system_admin' | 'platform_operator';
   name: string;
 }
+
+export interface Product {
+  id: string;
+  name: string;
+  price: number;
+  stock: number;
+  category?: string;
+  sku: string;
+  image: string;
+}
+
+export interface Customer {
+  id: string;
+  full_name: string;
+  phone: string;
+}
+
+export interface Thread {
+  id: string;
+  customer: Customer;
+  last_message?: { body: string; created_at: string } | null;
+  unread_count?: number;
+  priority?: 'high' | 'medium' | 'low' | '' | string;
+  status: 'active' | 'pending' | 'closed';
+  tags?: string[];
+}
+
+export interface Message {
+  id: string;
+  sender_type: 'customer' | 'agent' | 'system';
+  body: string;
+  created_at: string;
+  is_carousel?: boolean;
+  products?: Product[];
+  is_payment_link?: boolean;
+  amount?: number;
+  ref?: string;
+}
