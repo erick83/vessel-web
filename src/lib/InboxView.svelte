@@ -1,7 +1,7 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount } from "svelte";
 
-// Svelte 5 Props and Runes
+  // Svelte 5 Props and Runes
   /**
    * @typedef {Object} InboxProps
    * @property {import('../types').User | null} [currentUser]
@@ -9,11 +9,11 @@
    */
 
   /** @type {InboxProps} */
-  let { currentUser = null, activeTenantId = '' } = $props();
+  let { currentUser = null, activeTenantId = "" } = $props();
 
   // Fallback to localStorage if currentUser is not passed
   let localUser = null;
-  const auth = localStorage.getItem('vessel_auth');
+  const auth = localStorage.getItem("vessel_auth");
   if (auth) {
     try {
       localUser = JSON.parse(auth).user;
@@ -24,47 +24,49 @@
   const user = $derived(currentUser || localUser);
 
   /** @type {'active' | 'pending' | 'closed'} */
-  let activeTab = $state('active');
+  let activeTab = $state("active");
   /** @type {string} */
-  let searchQuery = $state('');
-  
+  let searchQuery = $state("");
+
   // Cart state
   /** @type {Array<any>} */
   let cart = $state([]);
   /** @type {number} */
-  let cartTotal = $derived(cart.reduce((sum, item) => sum + (item.price * item.quantity), 0));
-  
+  let cartTotal = $derived(
+    cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
+  );
+
   // Modal states
   /** @type {boolean} */
   let isPaymentModalOpen = $state(false);
   /** @type {string} */
-  let paymentMethod = $state('C2P');
+  let paymentMethod = $state("C2P");
   /** @type {number} */
-  let paymentAmount = $state(0.00);
+  let paymentAmount = $state(0.0);
   /** @type {string} */
-  let paymentPhone = $state('');
+  let paymentPhone = $state("");
   /** @type {string} */
-  let paymentBank = $state('0102');
-  
+  let paymentBank = $state("0102");
+
   // Simulation states
   /** @type {boolean} */
   let paymentLinkGenerated = $state(false);
   /** @type {boolean} */
   let isGreenAlertVisible = $state(false);
   /** @type {string} */
-  let latestRef = $state('');
+  let latestRef = $state("");
   /** @type {string} */
-  let currentRef = $state('');
+  let currentRef = $state("");
 
   // Customer stats state
   /** @type {number} */
-  let customerLTV = $state(0.00);
+  let customerLTV = $state(0.0);
   /** @type {string} */
-  let customerLastOrderDate = $state('N/A');
-  
+  let customerLastOrderDate = $state("N/A");
+
   // Search catalog state
   /** @type {string} */
-  let catalogSearch = $state('');
+  let catalogSearch = $state("");
 
   // Options dropdown state
   /** @type {boolean} */
@@ -79,36 +81,36 @@
   let messages = $state([]);
   /** @type {any[]} */
   let catalogProducts = $state([]);
-  
+
   /** @type {string} */
-  let newMessage = $state('');
+  let newMessage = $state("");
 
   // Derived active thread reference
-  const activeThread = $derived(threads.find(t => t.id === activeThreadId));
+  const activeThread = $derived(threads.find((t) => t.id === activeThreadId));
 
   // Search catalog filter logic
   /** @type {any[]} */
   let filteredProducts = $derived(catalogProducts);
 
-  const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1';
+  const API_BASE =
+    import.meta.env.VITE_API_BASE || "http://localhost:8080/api/v1";
 
   /**
    * Get headers for authenticated API requests
    */
   function getHeaders() {
-    const auth = localStorage.getItem('vessel_auth');
+    /** @type {Record<string, string>} */
+    const headers = { "Content-Type": "application/json" };
+    const auth = localStorage.getItem("vessel_auth");
     if (auth) {
       try {
         const data = JSON.parse(auth);
-        return {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${data.token}`
-        };
+        headers["Authorization"] = `Bearer ${data.token}`;
       } catch (e) {
         // Fall through
       }
     }
-    return { 'Content-Type': 'application/json' };
+    return headers;
   }
 
   /**
@@ -117,18 +119,24 @@
    * @param {RequestInit} [options]
    */
   async function apiCall(path, options = {}) {
-    const headers = getHeaders();
+    const mergedHeaders = new Headers(getHeaders());
+    if (options.headers) {
+      new Headers(options.headers).forEach((value, key) => {
+        mergedHeaders.set(key, value);
+      });
+    }
+
     let url = `${API_BASE}${path}`;
 
     // Handle System Admin tenant override if activeTenantId is set
-    if (user?.role === 'system_admin' && activeTenantId) {
+    if (user?.role === "system_admin" && activeTenantId) {
       try {
         const urlObj = new URL(url);
-        urlObj.searchParams.set('tenant_id', activeTenantId);
+        urlObj.searchParams.set("tenant_id", activeTenantId);
         url = urlObj.toString();
       } catch (e) {
         // Fallback for simple URL concatenation
-        const separator = url.includes('?') ? '&' : '?';
+        const separator = url.includes("?") ? "&" : "?";
         url = `${url}${separator}tenant_id=${activeTenantId}`;
       }
     }
@@ -136,14 +144,13 @@
     try {
       const response = await fetch(url, {
         ...options,
-        headers: {
-          ...headers,
-          ...options.headers
-        }
+        headers: mergedHeaders,
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw new Error(body?.error?.message || `Request failed (${response.status})`);
+        throw new Error(
+          body?.error?.message || `Request failed (${response.status})`,
+        );
       }
       if (response.status === 204) return null;
       return await response.json();
@@ -160,9 +167,13 @@
   function formatTime(isoString) {
     try {
       const d = new Date(isoString);
-      return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+      return (
+        d.getHours().toString().padStart(2, "0") +
+        ":" +
+        d.getMinutes().toString().padStart(2, "0")
+      );
     } catch (e) {
-      return '';
+      return "";
     }
   }
 
@@ -172,7 +183,7 @@
    */
   function parsePayload(payload) {
     if (!payload) return null;
-    if (typeof payload === 'object') return payload;
+    if (typeof payload === "object") return payload;
     try {
       const decoded = atob(payload);
       return JSON.parse(decoded);
@@ -180,7 +191,7 @@
       try {
         return JSON.parse(payload);
       } catch (e2) {
-        console.warn('Failed to parse message payload:', payload, e2);
+        console.warn("Failed to parse message payload:", payload, e2);
         return null;
       }
     }
@@ -199,9 +210,11 @@
           name: res.name,
           price: res.price,
           stock: res.stock,
-          category: res.category_name || '',
+          category: res.category_name || "",
           sku: res.sku,
-          image: res.image_url || 'https://lh3.googleusercontent.com/aida-public/AB6AXuCDcVZDjz5981HmGg6HPWmS_nHxzMJkpGFa6tJhIJwrBVYhI6IQ50aeQndH-1WfhjW3rRlYtV_bKXdI22Ddh5LnLHvfzaj-LjsGqlZ4SI9E717PDuGyI4jRtYjtGjWSyaePmuiXsckmsredkDWyyBHkkJ_-fxehKEbfbtmaaDNaz-S1FWEubUE009ThBmWb3pp66hiY4oyID6hkFfHlN1iPOYacBwCyVTPicWGdYH-OA8DJwkr4cQ61jw907idE01rADuFuxItht_s'
+          image:
+            res.image_url ||
+            "https://lh3.googleusercontent.com/aida-public/AB6AXuCDcVZDjz5981HmGg6HPWmS_nHxzMJkpGFa6tJhIJwrBVYhI6IQ50aeQndH-1WfhjW3rRlYtV_bKXdI22Ddh5LnLHvfzaj-LjsGqlZ4SI9E717PDuGyI4jRtYjtGjWSyaePmuiXsckmsredkDWyyBHkkJ_-fxehKEbfbtmaaDNaz-S1FWEubUE009ThBmWb3pp66hiY4oyID6hkFfHlN1iPOYacBwCyVTPicWGdYH-OA8DJwkr4cQ61jw907idE01rADuFuxItht_s",
         };
       }
     } catch (e) {
@@ -217,15 +230,19 @@
   function normalizeThread(apiThread) {
     return {
       id: apiThread.id,
-      customerId: apiThread.customer?.id || apiThread.customer_id || '',
-      name: apiThread.customer?.full_name || 'Customer',
-      phone: apiThread.customer?.phone || '',
-      lastMessage: apiThread.last_message || apiThread.last_message?.body || '',
-      time: apiThread.last_message_at ? formatTime(apiThread.last_message_at) : (apiThread.last_message?.created_at ? formatTime(apiThread.last_message.created_at) : ''),
+      customerId: apiThread.customer?.id || apiThread.customer_id || "",
+      name: apiThread.customer?.full_name || "Customer",
+      phone: apiThread.customer?.phone || "",
+      lastMessage: apiThread.last_message || apiThread.last_message?.body || "",
+      time: apiThread.last_message_at
+        ? formatTime(apiThread.last_message_at)
+        : apiThread.last_message?.created_at
+          ? formatTime(apiThread.last_message.created_at)
+          : "",
       unread: (apiThread.unread_count || 0) > 0,
-      priority: apiThread.priority || '',
-      status: apiThread.status || 'active',
-      tags: apiThread.tags || apiThread.customer?.tags || []
+      priority: apiThread.priority || "",
+      status: apiThread.status || "active",
+      tags: apiThread.tags || apiThread.customer?.tags || [],
     };
   }
 
@@ -234,23 +251,31 @@
    * @param {any} apiMsg
    */
   function normalizeMessage(apiMsg) {
-    const isCarousel = apiMsg.message_type === 'carousel';
-    const isPaymentLink = apiMsg.message_type === 'payment_link';
+    const isCarousel = apiMsg.message_type === "carousel";
+    const isPaymentLink = apiMsg.message_type === "payment_link";
     let products = [];
     let amount = 0;
-    let ref = '';
+    let ref = "";
 
     const payload = parsePayload(apiMsg.payload);
     if (payload) {
       if (isCarousel) {
+        /** @type {string[]} */
         const prodIds = payload.products || payload.product_ids || [];
-        products = prodIds.map(id => {
-          const found = catalogProducts.find(p => p.id === id);
+        products = prodIds.map((id) => {
+          const found = catalogProducts.find((p) => p.id === id);
           if (found) return found;
 
           // Create placeholder and fetch asynchronously
-          const placeholder = { id, name: 'Cargando producto...', price: 0, stock: 0, image: '', sku: '' };
-          fetchProductDetail(id).then(realProd => {
+          const placeholder = {
+            id,
+            name: "Cargando producto...",
+            price: 0,
+            stock: 0,
+            image: "",
+            sku: "",
+          };
+          fetchProductDetail(id).then((realProd) => {
             if (realProd) {
               Object.assign(placeholder, realProd);
               messages = [...messages];
@@ -260,20 +285,20 @@
         });
       } else if (isPaymentLink) {
         amount = payload.amount || 0;
-        ref = payload.ref || '';
+        ref = payload.ref || "";
       }
     }
 
     return {
       id: apiMsg.id,
-      sender: apiMsg.sender_type || 'system',
-      text: apiMsg.body || '',
+      sender: apiMsg.sender_type || "system",
+      text: apiMsg.body || "",
       time: formatTime(apiMsg.created_at),
       isCarousel,
       products,
       isPaymentLink,
       amount,
-      ref
+      ref,
     };
   }
 
@@ -316,14 +341,16 @@
     try {
       const res = await apiCall(`/catalog/products?search=${catalogSearch}`);
       if (res && res.data) {
-        catalogProducts = res.data.map(p => ({
+        catalogProducts = res.data.map((/** @type {any} */ p) => ({
           id: p.id,
           name: p.name,
           price: p.price,
           stock: p.stock,
-          category: p.category_id || '',
+          category: p.category_id || "",
           sku: p.sku,
-          image: p.image_url || 'https://lh3.googleusercontent.com/aida-public/AB6AXuCDcVZDjz5981HmGg6HPWmS_nHxzMJkpGFa6tJhIJwrBVYhI6IQ50aeQndH-1WfhjW3rRlYtV_bKXdI22Ddh5LnLHvfzaj-LjsGqlZ4SI9E717PDuGyI4jRtYjtGjWSyaePmuiXsckmsredkDWyyBHkkJ_-fxehKEbfbtmaaDNaz-S1FWEubUE009ThBmWb3pp66hiY4oyID6hkFfHlN1iPOYacBwCyVTPicWGdYH-OA8DJwkr4cQ61jw907idE01rADuFuxItht_s'
+          image:
+            p.image_url ||
+            "https://lh3.googleusercontent.com/aida-public/AB6AXuCDcVZDjz5981HmGg6HPWmS_nHxzMJkpGFa6tJhIJwrBVYhI6IQ50aeQndH-1WfhjW3rRlYtV_bKXdI22Ddh5LnLHvfzaj-LjsGqlZ4SI9E717PDuGyI4jRtYjtGjWSyaePmuiXsckmsredkDWyyBHkkJ_-fxehKEbfbtmaaDNaz-S1FWEubUE009ThBmWb3pp66hiY4oyID6hkFfHlN1iPOYacBwCyVTPicWGdYH-OA8DJwkr4cQ61jw907idE01rADuFuxItht_s",
         }));
       }
     } catch (e) {
@@ -339,7 +366,7 @@
     try {
       const res = await apiCall(`/threads/${threadId}`);
       if (res) {
-        const idx = threads.findIndex(t => t.id === threadId);
+        const idx = threads.findIndex((t) => t.id === threadId);
         const normalized = normalizeThread(res);
         if (idx !== -1) {
           threads[idx] = normalized;
@@ -360,14 +387,14 @@
     activeThreadId = threadId;
     fetchMessages(threadId);
     fetchThreadDetail(threadId);
-    
+
     // Pre-fill payment phone number from customer phone
-    const selected = threads.find(t => t.id === threadId);
+    const selected = threads.find((t) => t.id === threadId);
     if (selected) {
-      paymentPhone = selected.phone || '';
+      paymentPhone = selected.phone || "";
       fetchCustomerStats(selected.customerId);
     } else {
-      paymentPhone = '';
+      paymentPhone = "";
     }
   }
 
@@ -377,30 +404,51 @@
    */
   async function fetchCustomerStats(customerId) {
     if (!customerId) {
-      customerLTV = 0.00;
-      customerLastOrderDate = 'N/A';
+      customerLTV = 0.0;
+      customerLastOrderDate = "N/A";
       return;
     }
     try {
       const res = await apiCall(`/orders?limit=100`);
       if (res && res.data) {
-        const customerOrders = res.data.filter(o => o.customer_id === customerId);
-        const paidOrders = customerOrders.filter(o => o.status === 'paid');
-        customerLTV = paidOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        const customerOrders = res.data.filter(
+          (/** @type {any} */ o) => o.customer_id === customerId,
+        );
+        const paidOrders = customerOrders.filter(
+          (/** @type {any} */ o) => o.status === "paid",
+        );
+        customerLTV = paidOrders.reduce(
+          (/** @type {number} */ sum, /** @type {any} */ o) =>
+            sum + (o.total || 0),
+          0,
+        );
 
         if (customerOrders.length > 0) {
           const latestOrder = customerOrders[0];
           const d = new Date(latestOrder.created_at);
-          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          const months = [
+            "Jan",
+            "Feb",
+            "Mar",
+            "Apr",
+            "May",
+            "Jun",
+            "Jul",
+            "Aug",
+            "Sep",
+            "Oct",
+            "Nov",
+            "Dec",
+          ];
           customerLastOrderDate = `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
         } else {
-          customerLastOrderDate = 'N/A';
+          customerLastOrderDate = "N/A";
         }
       }
     } catch (e) {
       console.warn("Failed to fetch customer stats:", e);
-      customerLTV = 0.00;
-      customerLastOrderDate = 'N/A';
+      customerLTV = 0.0;
+      customerLastOrderDate = "N/A";
     }
   }
 
@@ -410,8 +458,8 @@
     if (customerId) {
       fetchCustomerStats(customerId);
     } else {
-      customerLTV = 0.00;
-      customerLastOrderDate = 'N/A';
+      customerLTV = 0.0;
+      customerLastOrderDate = "N/A";
     }
   });
 
@@ -424,8 +472,8 @@
     showOptionsDropdown = false;
     try {
       await apiCall(`/threads/${activeThreadId}/priority`, {
-        method: 'PUT',
-        body: JSON.stringify({ priority })
+        method: "PUT",
+        body: JSON.stringify({ priority }),
       });
       fetchThreads();
     } catch (e) {
@@ -442,16 +490,16 @@
     showOptionsDropdown = false;
     try {
       await apiCall(`/threads/${activeThreadId}/status`, {
-        method: 'PUT',
-        body: JSON.stringify({ status })
+        method: "PUT",
+        body: JSON.stringify({ status }),
       });
       fetchThreads();
-      
+
       // If thread is no longer in current tab, auto-select next
       setTimeout(() => {
-        const active = threads.find(t => t.id === activeThreadId);
+        const active = threads.find((t) => t.id === activeThreadId);
         if (active && active.status !== activeTab) {
-          const tabThreads = threads.filter(t => t.status === activeTab);
+          const tabThreads = threads.filter((t) => t.status === activeTab);
           if (tabThreads.length > 0) {
             selectThread(tabThreads[0].id);
           } else {
@@ -471,8 +519,8 @@
     showOptionsDropdown = false;
     try {
       await apiCall(`/threads/${activeThreadId}/assign`, {
-        method: 'PUT',
-        body: JSON.stringify({ agent_id: user.id, method: 'manual' })
+        method: "PUT",
+        body: JSON.stringify({ agent_id: user.id, method: "manual" }),
       });
       fetchThreads();
     } catch (e) {
@@ -486,9 +534,9 @@
     const tenant = activeTenantId;
     fetchThreads().then(() => {
       // Auto-select first thread in the current active tab
-      const filtered = threads.filter(t => t.status === activeTab);
+      const filtered = threads.filter((t) => t.status === activeTab);
       if (filtered.length > 0) {
-        const exists = filtered.some(t => t.id === activeThreadId);
+        const exists = filtered.some((t) => t.id === activeThreadId);
         if (!exists) {
           selectThread(filtered[0].id);
         }
@@ -513,7 +561,7 @@
    * @param {any} product
    */
   function addToCart(product) {
-    const existing = cart.find(item => item.id === product.id);
+    const existing = cart.find((item) => item.id === product.id);
     if (existing) {
       existing.quantity += 1;
     } else {
@@ -526,7 +574,7 @@
    * @param {string} productId
    */
   function removeFromCart(productId) {
-    cart = cart.filter(item => item.id !== productId);
+    cart = cart.filter((item) => item.id !== productId);
     paymentAmount = cartTotal;
   }
 
@@ -540,17 +588,17 @@
   // Send interactive catalog link
   async function sendCatalogOptions() {
     if (!activeThreadId) return;
-    
+
     const items = catalogProducts;
     if (items.length === 0) return;
-    
+
     const prodIds = [items[0].id];
     if (items[1]) prodIds.push(items[1].id);
 
     try {
       await apiCall(`/threads/${activeThreadId}/messages/carousel`, {
-        method: 'POST',
-        body: JSON.stringify({ product_ids: prodIds })
+        method: "POST",
+        body: JSON.stringify({ product_ids: prodIds }),
       });
       fetchMessages(activeThreadId);
     } catch (e) {
@@ -560,55 +608,61 @@
 
   // Create payment link (opens modal)
   function openPaymentModal() {
-    paymentAmount = cartTotal > 0 ? cartTotal : 45.00;
+    paymentAmount = cartTotal > 0 ? cartTotal : 45.0;
     isPaymentModalOpen = true;
   }
 
   async function generatePaymentLink() {
     if (!activeThreadId) return;
     paymentLinkGenerated = true;
-    currentRef = 'vsl_' + Math.floor(1000 + Math.random() * 9000).toString() + '_' + Date.now().toString().slice(-4);
+    currentRef =
+      "vsl_" +
+      Math.floor(1000 + Math.random() * 9000).toString() +
+      "_" +
+      Date.now().toString().slice(-4);
 
     try {
       // Determine customer ID from active thread
       const customerId = activeThread?.customerId;
-      if (!customerId) throw new Error("No customer ID available on active thread");
+      if (!customerId)
+        throw new Error("No customer ID available on active thread");
 
       // Simulate/create order
-      const orderRes = await apiCall('/orders', {
-        method: 'POST',
+      const orderRes = await apiCall("/orders", {
+        method: "POST",
         body: JSON.stringify({
           customer_id: customerId,
           thread_id: activeThreadId,
-          items: cart.map(c => ({ product_id: c.id, qty: c.quantity })),
-          notes: 'Invoice Generated via Inbox UI'
-        })
+          items: cart.map((c) => ({ product_id: c.id, qty: c.quantity })),
+          notes: "Invoice Generated via Inbox UI",
+        }),
       });
 
       const orderId = orderRes?.id;
-      if (!orderId) throw new Error("Order creation did not return an order ID");
+      if (!orderId)
+        throw new Error("Order creation did not return an order ID");
 
       // Create gateway payment link
-      const payRes = await apiCall('/payments/links', {
-        method: 'POST',
+      const payRes = await apiCall("/payments/links", {
+        method: "POST",
         body: JSON.stringify({
           order_id: orderId,
           method: paymentMethod.toLowerCase(),
           amount: paymentAmount,
           customer_phone: paymentPhone,
-          bank_code: paymentBank
-        })
+          bank_code: paymentBank,
+        }),
       });
 
       currentRef = payRes?.external_ref || currentRef;
 
       // Send payment link payload message
       await apiCall(`/threads/${activeThreadId}/messages/payment-link`, {
-        method: 'POST',
+        method: "POST",
         body: JSON.stringify({
           amount: paymentAmount,
-          ref: currentRef
-        })
+          ref: currentRef,
+        }),
       });
 
       fetchMessages(activeThreadId);
@@ -633,19 +687,24 @@
   // Simulate payment webhook receipt
   async function simulateWebhookPayment() {
     if (!currentRef) {
-      currentRef = latestRef || 'vsl_sim_' + Math.floor(1000 + Math.random() * 9000).toString() + '_' + Date.now().toString().slice(-4);
-      paymentAmount = paymentAmount || 0.00;
+      currentRef =
+        latestRef ||
+        "vsl_sim_" +
+          Math.floor(1000 + Math.random() * 9000).toString() +
+          "_" +
+          Date.now().toString().slice(-4);
+      paymentAmount = paymentAmount || 0.0;
     }
 
     try {
-      await apiCall('/payments/simulate/webhook', {
-        method: 'POST',
+      await apiCall("/payments/simulate/webhook", {
+        method: "POST",
         body: JSON.stringify({
           txn_id: currentRef,
-          method: 'c2p',
+          method: "c2p",
           amount: paymentAmount,
-          status: 'confirmed'
-        })
+          status: "confirmed",
+        }),
       });
       // Backend will push websocket "payment:confirmed" to alert client, so we do not trigger locally.
     } catch (e) {
@@ -656,14 +715,14 @@
   // Handle sending a new message
   async function handleSendMessage() {
     if (!newMessage.trim() || !activeThreadId) return;
-    
+
     const body = newMessage;
-    newMessage = '';
+    newMessage = "";
 
     try {
       await apiCall(`/threads/${activeThreadId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({ body })
+        method: "POST",
+        body: JSON.stringify({ body }),
       });
       fetchMessages(activeThreadId);
     } catch (e) {
@@ -673,7 +732,11 @@
 
   function getCurrentTime() {
     const now = new Date();
-    return now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+    return (
+      now.getHours().toString().padStart(2, "0") +
+      ":" +
+      now.getMinutes().toString().padStart(2, "0")
+    );
   }
 
   // Handle incoming WebSocket events
@@ -681,34 +744,36 @@
    * @param {any} wsMsg
    */
   function handleWebSocketEvent(wsMsg) {
-    console.log('WS Event Received:', wsMsg);
+    console.log("WS Event Received:", wsMsg);
     if (!wsMsg || !wsMsg.event) return;
 
     switch (wsMsg.event) {
-      case 'message:new':
+      case "message:new":
         if (wsMsg.payload && wsMsg.payload.thread_id === activeThreadId) {
           const normalized = normalizeMessage(wsMsg.payload);
           // Verify if message isn't already appended to prevent duplicates
-          if (!messages.some(m => m.id === normalized.id)) {
+          if (!messages.some((m) => m.id === normalized.id)) {
             messages = [...messages, normalized];
           }
         }
         fetchThreads();
         break;
 
-      case 'payment:confirmed':
+      case "payment:confirmed":
         if (wsMsg.payload) {
           paymentAmount = wsMsg.payload.amount || 0;
-          currentRef = wsMsg.payload.txn_id || 'WS_PAY';
-          
-          triggerSuccessAlert(`Pago Móvil Recibido: $${paymentAmount.toFixed(2)} (Ref: ${currentRef})`);
-          
+          currentRef = wsMsg.payload.txn_id || "WS_PAY";
+
+          triggerSuccessAlert(
+            `Pago Móvil Recibido: $${paymentAmount.toFixed(2)} (Ref: ${currentRef})`,
+          );
+
           if (activeThreadId) {
             messages.push({
               id: Date.now().toString(),
-              sender: 'system',
+              sender: "system",
               text: `✅ Pago Móvil CONFIRMADO vía Webhook - Monto: $${paymentAmount.toFixed(2)} - Ref: ${currentRef}. Despacho ordenado.`,
-              time: getCurrentTime()
+              time: getCurrentTime(),
             });
           }
           if (activeThread?.customerId) {
@@ -720,19 +785,21 @@
         }
         break;
 
-      case 'thread:assigned':
+      case "thread:assigned":
         fetchThreads();
         break;
 
-      case 'stock:updated':
+      case "stock:updated":
         if (wsMsg.payload) {
           const prodId = wsMsg.payload.product_id;
           const newStock = wsMsg.payload.new_stock;
-          catalogProducts = catalogProducts.map(p => p.id === prodId ? { ...p, stock: newStock } : p);
+          catalogProducts = catalogProducts.map((p) =>
+            p.id === prodId ? { ...p, stock: newStock } : p,
+          );
         }
         break;
-        
-      case 'erp:sync_complete':
+
+      case "erp:sync_complete":
         fetchThreads();
         fetchCatalog();
         break;
@@ -749,9 +816,9 @@
       handleWebSocketEvent(event.detail);
     };
 
-    window.addEventListener('vessel-ws', handleWs);
+    window.addEventListener("vessel-ws", handleWs);
     return () => {
-      window.removeEventListener('vessel-ws', handleWs);
+      window.removeEventListener("vessel-ws", handleWs);
     };
   });
 </script>
@@ -765,9 +832,11 @@
       </div>
       <div class="alert-content">
         <h4 class="alert-title">Venta Cerrada</h4>
-        <p class="alert-desc">Pago Móvil Recibido: ${paymentAmount.toFixed(2)} (Ref: {currentRef})</p>
+        <p class="alert-desc">
+          Pago Móvil Recibido: ${paymentAmount.toFixed(2)} (Ref: {currentRef})
+        </p>
       </div>
-      <button class="alert-close" onclick={() => isGreenAlertVisible = false}>
+      <button class="alert-close" onclick={() => (isGreenAlertVisible = false)}>
         <span class="material-symbols-outlined">close</span>
       </button>
     </div>
@@ -776,23 +845,32 @@
   <!-- COLUMN 1: THREAD LIST (320px) -->
   <section class="thread-column">
     <div class="thread-tabs">
-      <button class="tab-btn {activeTab === 'active' ? 'active' : ''}" onclick={() => activeTab = 'active'}>
-        Active ({threads.filter(t => t.status === 'active').length})
+      <button
+        class="tab-btn {activeTab === 'active' ? 'active' : ''}"
+        onclick={() => (activeTab = "active")}
+      >
+        Active ({threads.filter((t) => t.status === "active").length})
       </button>
-      <button class="tab-btn {activeTab === 'pending' ? 'active' : ''}" onclick={() => activeTab = 'pending'}>
+      <button
+        class="tab-btn {activeTab === 'pending' ? 'active' : ''}"
+        onclick={() => (activeTab = "pending")}
+      >
         Pending
       </button>
-      <button class="tab-btn {activeTab === 'closed' ? 'active' : ''}" onclick={() => activeTab = 'closed'}>
-        Closed ({threads.filter(t => t.status === 'closed').length})
+      <button
+        class="tab-btn {activeTab === 'closed' ? 'active' : ''}"
+        onclick={() => (activeTab = "closed")}
+      >
+        Closed ({threads.filter((t) => t.status === "closed").length})
       </button>
     </div>
-    
+
     <div class="thread-list custom-scrollbar">
-      {#each threads.filter(t => t.status === activeTab) as thread}
-        <div 
+      {#each threads.filter((t) => t.status === activeTab) as thread}
+        <div
           class="thread-item {thread.id === activeThreadId ? 'selected' : ''}"
           onclick={() => selectThread(thread.id)}
-          onkeydown={(e) => e.key === 'Enter' && selectThread(thread.id)}
+          onkeydown={(e) => e.key === "Enter" && selectThread(thread.id)}
           role="button"
           tabindex="0"
         >
@@ -804,7 +882,13 @@
           <div class="thread-tags">
             <span class="tag-channel">WhatsApp</span>
             {#if thread.priority}
-              <span class="tag-priority {thread.priority.toLowerCase().includes('high') ? 'high' : 'medium'}">{thread.priority}</span>
+              <span
+                class="tag-priority {thread.priority
+                  .toLowerCase()
+                  .includes('high')
+                  ? 'high'
+                  : 'medium'}">{thread.priority}</span
+              >
             {/if}
           </div>
         </div>
@@ -819,10 +903,19 @@
       <header class="chat-header">
         <div class="chat-header-info">
           <div class="avatar-fallback">
-            {activeThread ? activeThread.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'CM'}
+            {activeThread
+              ? activeThread.name
+                  .split(" ")
+                  .map((n) => n[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()
+              : "CM"}
           </div>
           <div>
-            <h3 class="chat-title">{activeThread ? activeThread.name : 'Select a Chat'}</h3>
+            <h3 class="chat-title">
+              {activeThread ? activeThread.name : "Select a Chat"}
+            </h3>
             <div class="chat-subtitle">
               <span class="online-indicator"></span>
               <span>Online</span>
@@ -830,11 +923,25 @@
           </div>
         </div>
         <div class="chat-actions" style="position: relative;">
-          <button class="icon-btn" title="Call"><span class="material-symbols-outlined">call</span></button>
-          <button class="icon-btn" title="Simulate payment from customer webhook" onclick={simulateWebhookPayment}>
-            <span class="material-symbols-outlined" style="color: var(--action-green); font-weight: bold;">account_balance_wallet</span>
+          <button class="icon-btn" title="Call"
+            ><span class="material-symbols-outlined">call</span></button
+          >
+          <button
+            class="icon-btn"
+            title="Simulate payment from customer webhook"
+            onclick={simulateWebhookPayment}
+          >
+            <span
+              class="material-symbols-outlined"
+              style="color: var(--action-green); font-weight: bold;"
+              >account_balance_wallet</span
+            >
           </button>
-          <button class="icon-btn" title="Options" onclick={() => showOptionsDropdown = !showOptionsDropdown}>
+          <button
+            class="icon-btn"
+            title="Options"
+            onclick={() => (showOptionsDropdown = !showOptionsDropdown)}
+          >
             <span class="material-symbols-outlined">more_vert</span>
           </button>
 
@@ -842,28 +949,52 @@
             <div class="options-dropdown">
               <div class="dropdown-section">
                 <span class="section-label">Prioridad</span>
-                <button class="dropdown-item" onclick={() => changePriority('high')}>
-                  <span class="material-symbols-outlined text-warning">priority_high</span> Alta
+                <button
+                  class="dropdown-item"
+                  onclick={() => changePriority("high")}
+                >
+                  <span class="material-symbols-outlined text-warning"
+                    >priority_high</span
+                  > Alta
                 </button>
-                <button class="dropdown-item" onclick={() => changePriority('medium')}>
-                  <span class="material-symbols-outlined text-muted">horizontal_rule</span> Media
+                <button
+                  class="dropdown-item"
+                  onclick={() => changePriority("medium")}
+                >
+                  <span class="material-symbols-outlined text-muted"
+                    >horizontal_rule</span
+                  > Media
                 </button>
-                <button class="dropdown-item" onclick={() => changePriority('low')}>
-                  <span class="material-symbols-outlined text-success">keyboard_arrow_down</span> Baja
+                <button
+                  class="dropdown-item"
+                  onclick={() => changePriority("low")}
+                >
+                  <span class="material-symbols-outlined text-success"
+                    >keyboard_arrow_down</span
+                  > Baja
                 </button>
               </div>
-              
+
               <div class="dropdown-divider"></div>
-              
+
               <div class="dropdown-section">
                 <span class="section-label">Estado</span>
-                <button class="dropdown-item" onclick={() => changeStatus('active')}>
+                <button
+                  class="dropdown-item"
+                  onclick={() => changeStatus("active")}
+                >
                   <span class="material-symbols-outlined">chat_bubble</span> Activo
                 </button>
-                <button class="dropdown-item" onclick={() => changeStatus('pending')}>
+                <button
+                  class="dropdown-item"
+                  onclick={() => changeStatus("pending")}
+                >
                   <span class="material-symbols-outlined">schedule</span> Pendiente
                 </button>
-                <button class="dropdown-item" onclick={() => changeStatus('closed')}>
+                <button
+                  class="dropdown-item"
+                  onclick={() => changeStatus("closed")}
+                >
                   <span class="material-symbols-outlined">check_circle</span> Cerrado
                 </button>
               </div>
@@ -873,7 +1004,8 @@
                 <div class="dropdown-section">
                   <span class="section-label">Asignación</span>
                   <button class="dropdown-item" onclick={assignToMe}>
-                    <span class="material-symbols-outlined">person</span> Asignar a mí
+                    <span class="material-symbols-outlined">person</span> Asignar
+                    a mí
                   </button>
                 </div>
               {/if}
@@ -885,25 +1017,42 @@
       <!-- Chat Messages Area -->
       <div class="chat-messages custom-scrollbar">
         {#each messages as msg}
-          {#if msg.sender === 'system'}
+          {#if msg.sender === "system"}
             <div class="system-message">
               <span>{msg.text}</span>
             </div>
           {:else}
-            <div class="message-row {msg.sender === 'agent' ? 'row-right' : 'row-left'}">
-              <div class="message-bubble {msg.sender === 'agent' ? 'bubble-right' : 'bubble-left'}">
+            <div
+              class="message-row {msg.sender === 'agent'
+                ? 'row-right'
+                : 'row-left'}"
+            >
+              <div
+                class="message-bubble {msg.sender === 'agent'
+                  ? 'bubble-right'
+                  : 'bubble-left'}"
+              >
                 <p class="message-text">{msg.text}</p>
-                
+
                 <!-- Check if message is interactive product carousel -->
                 {#if msg.isCarousel}
                   <div class="chat-carousel custom-scrollbar">
                     {#each msg.products as prod}
                       <div class="carousel-card">
-                        <img src={prod.image} alt={prod.name} class="carousel-img" />
+                        <img
+                          src={prod.image}
+                          alt={prod.name}
+                          class="carousel-img"
+                        />
                         <div class="carousel-body">
                           <h5 class="carousel-name">{prod.name}</h5>
-                          <p class="carousel-price font-data-mono">${prod.price.toFixed(2)}</p>
-                          <button class="carousel-btn" onclick={() => selectCarouselProduct(prod)}>
+                          <p class="carousel-price font-data-mono">
+                            ${prod.price.toFixed(2)}
+                          </p>
+                          <button
+                            class="carousel-btn"
+                            onclick={() => selectCarouselProduct(prod)}
+                          >
                             Select Option
                           </button>
                         </div>
@@ -920,8 +1069,17 @@
                       <span>Generado por Vessel API</span>
                     </div>
                     <div class="pay-box-body">
-                      <div class="pay-box-row"><span>Total:</span><span class="font-data-mono font-bold">${msg.amount.toFixed(2)}</span></div>
-                      <div class="pay-box-row"><span>Ref:</span><span class="font-data-mono">{msg.ref}</span></div>
+                      <div class="pay-box-row">
+                        <span>Total:</span><span
+                          class="font-data-mono font-bold"
+                          >${msg.amount.toFixed(2)}</span
+                        >
+                      </div>
+                      <div class="pay-box-row">
+                        <span>Ref:</span><span class="font-data-mono"
+                          >{msg.ref}</span
+                        >
+                      </div>
                     </div>
                   </div>
                 {/if}
@@ -936,23 +1094,35 @@
       <footer class="chat-input-area">
         <div class="quick-btns">
           <button class="quick-btn" onclick={sendCatalogOptions}>
-            <span class="material-symbols-outlined text-[16px]">bolt</span> Quick Catalog
+            <span class="material-symbols-outlined text-[16px]">bolt</span> Quick
+            Catalog
           </button>
           <button class="quick-btn">
-            <span class="material-symbols-outlined text-[16px]">attachment</span> File
+            <span class="material-symbols-outlined text-[16px]">attachment</span
+            > File
           </button>
           <button class="quick-btn" onclick={openPaymentModal}>
-            <span class="material-symbols-outlined text-[16px]">credit_card</span> Payment Link
+            <span class="material-symbols-outlined text-[16px]"
+              >credit_card</span
+            > Payment Link
           </button>
         </div>
         <div class="input-row">
           <div class="input-wrapper">
-            <textarea 
-              placeholder="Type a message..." 
+            <textarea
+              placeholder="Type a message..."
               bind:value={newMessage}
-              onkeydown={(e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
+              onkeydown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
+                }
+              }}
             ></textarea>
-            <button class="emoji-btn"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
+            <button class="emoji-btn"
+              ><span class="material-symbols-outlined">sentiment_satisfied</span
+              ></button
+            >
           </div>
           <button class="send-btn" onclick={handleSendMessage}>
             <span class="material-symbols-outlined">send</span>
@@ -963,7 +1133,11 @@
       <div class="chat-empty-state">
         <span class="material-symbols-outlined empty-icon">forum</span>
         <h3>Bandeja de Entrada de Vessel</h3>
-        <p>Selecciona una conversación de la bandeja de entrada para comenzar a interactuar con el cliente, enviar carruseles de productos o generar enlaces de pago.</p>
+        <p>
+          Selecciona una conversación de la bandeja de entrada para comenzar a
+          interactuar con el cliente, enviar carruseles de productos o generar
+          enlaces de pago.
+        </p>
       </div>
     {/if}
   </section>
@@ -976,11 +1150,22 @@
         <h4 class="widget-title">Customer Profile</h4>
         <div class="profile-summary">
           <div class="profile-avatar">
-            {activeThread ? activeThread.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'CM'}
+            {activeThread
+              ? activeThread.name
+                  .split(" ")
+                  .map((n) => n[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()
+              : "CM"}
           </div>
           <div>
-            <h3 class="profile-name">{activeThread ? activeThread.name : 'Select Customer'}</h3>
-            <p class="profile-phone">{activeThread ? activeThread.phone : ''}</p>
+            <h3 class="profile-name">
+              {activeThread ? activeThread.name : "Select Customer"}
+            </h3>
+            <p class="profile-phone">
+              {activeThread ? activeThread.phone : ""}
+            </p>
           </div>
         </div>
         <div class="profile-tags">
@@ -994,7 +1179,9 @@
         <div class="profile-stats">
           <div>
             <span class="stat-lbl">Lifetime Value</span>
-            <span class="stat-val font-data-mono">${customerLTV.toFixed(2)}</span>
+            <span class="stat-val font-data-mono"
+              >${customerLTV.toFixed(2)}</span
+            >
           </div>
           <div>
             <span class="stat-lbl">Last Order</span>
@@ -1007,15 +1194,17 @@
       <div class="sidebar-widget catalog-widget">
         <div class="widget-header">
           <h4 class="widget-title">Quick Catalog</h4>
-          <span class="material-symbols-outlined cursor-pointer">filter_list</span>
+          <span class="material-symbols-outlined cursor-pointer"
+            >filter_list</span
+          >
         </div>
-        
+
         <div class="catalog-search-wrapper">
           <span class="material-symbols-outlined search-icon">search</span>
-          <input 
-            type="text" 
-            placeholder="Search inventory..." 
-            bind:value={catalogSearch} 
+          <input
+            type="text"
+            placeholder="Search inventory..."
+            bind:value={catalogSearch}
             class="catalog-search-input"
           />
         </div>
@@ -1023,12 +1212,21 @@
         <div class="quick-catalog-list custom-scrollbar">
           {#each filteredProducts as product}
             <div class="catalog-mini-card">
-              <img src={product.image} alt={product.name} class="mini-card-img" />
+              <img
+                src={product.image}
+                alt={product.name}
+                class="mini-card-img"
+              />
               <div class="mini-card-info">
                 <h5 class="mini-card-name">{product.name}</h5>
-                <p class="mini-card-price font-data-mono">${product.price.toFixed(2)}</p>
+                <p class="mini-card-price font-data-mono">
+                  ${product.price.toFixed(2)}
+                </p>
               </div>
-              <button class="mini-card-add-btn" onclick={() => addToCart(product)}>
+              <button
+                class="mini-card-add-btn"
+                onclick={() => addToCart(product)}
+              >
                 <span class="material-symbols-outlined">add</span>
               </button>
             </div>
@@ -1049,30 +1247,48 @@
               <div class="cart-item-row">
                 <span class="cart-item-qty">{item.quantity}x</span>
                 <span class="cart-item-name">{item.name}</span>
-                <span class="cart-item-price font-data-mono">${(item.price * item.quantity).toFixed(2)}</span>
-                <button class="cart-item-remove" onclick={() => removeFromCart(item.id)}>
+                <span class="cart-item-price font-data-mono"
+                  >${(item.price * item.quantity).toFixed(2)}</span
+                >
+                <button
+                  class="cart-item-remove"
+                  onclick={() => removeFromCart(item.id)}
+                >
                   <span class="material-symbols-outlined">close</span>
                 </button>
               </div>
             {/each}
           </div>
         {/if}
-        
+
         <div class="cart-footer">
           <div class="cart-total-row">
             <span>Total:</span>
-            <span class="cart-total-val font-data-mono">${cartTotal.toFixed(2)}</span>
+            <span class="cart-total-val font-data-mono"
+              >${cartTotal.toFixed(2)}</span
+            >
           </div>
-          <button class="btn btn-navy w-full" disabled={cart.length === 0} onclick={openPaymentModal}>
-            Review Order <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+          <button
+            class="btn btn-navy w-full"
+            disabled={cart.length === 0}
+            onclick={openPaymentModal}
+          >
+            Review Order <span class="material-symbols-outlined text-[16px]"
+              >arrow_forward</span
+            >
           </button>
         </div>
       </div>
     {:else}
       <div class="sidebar-empty-state">
-        <span class="material-symbols-outlined empty-sidebar-icon">quick_reference_all</span>
+        <span class="material-symbols-outlined empty-sidebar-icon"
+          >quick_reference_all</span
+        >
         <h4>Detalles del Cliente</h4>
-        <p>Selecciona un chat de la bandeja para ver el perfil del cliente, su historial de compras, y crear su orden actual.</p>
+        <p>
+          Selecciona un chat de la bandeja para ver el perfil del cliente, su
+          historial de compras, y crear su orden actual.
+        </p>
       </div>
     {/if}
   </section>
@@ -1083,14 +1299,22 @@
       <div class="modal-content">
         <div class="modal-header">
           <h3>Crear Orden y Enlace de Pago</h3>
-          <button class="close-modal-btn" onclick={() => isPaymentModalOpen = false}>
+          <button
+            class="close-modal-btn"
+            onclick={() => (isPaymentModalOpen = false)}
+          >
             <span class="material-symbols-outlined">close</span>
           </button>
         </div>
         <div class="modal-body">
           <div class="form-group">
             <span class="form-label">Total Amount</span>
-            <input type="number" class="form-input font-data-mono font-bold" bind:value={paymentAmount} step="0.01" />
+            <input
+              type="number"
+              class="form-input font-data-mono font-bold"
+              bind:value={paymentAmount}
+              step="0.01"
+            />
           </div>
           <div class="form-group">
             <span class="form-label">Payment Gateway</span>
@@ -1100,7 +1324,7 @@
               <option value="TRANSFER">Bank Transfer (Local)</option>
             </select>
           </div>
-          {#if paymentMethod === 'C2P'}
+          {#if paymentMethod === "C2P"}
             <div class="form-group">
               <span class="form-label">Customer Mobile (Pago Móvil)</span>
               <input type="text" class="form-input" bind:value={paymentPhone} />
@@ -1117,8 +1341,13 @@
           {/if}
         </div>
         <div class="modal-footer">
-          <button class="btn btn-ghost" onclick={() => isPaymentModalOpen = false}>Cancel</button>
-          <button class="btn btn-primary" onclick={generatePaymentLink}>Generar Link de Pago</button>
+          <button
+            class="btn btn-ghost"
+            onclick={() => (isPaymentModalOpen = false)}>Cancel</button
+          >
+          <button class="btn btn-primary" onclick={generatePaymentLink}
+            >Generar Link de Pago</button
+          >
         </div>
       </div>
     </div>
@@ -1347,7 +1576,7 @@
   .message-bubble {
     padding: 12px 16px;
     border-radius: var(--radius-lg);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
     font-size: 13px;
     line-height: 1.45;
   }
@@ -1386,7 +1615,7 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
   }
   .carousel-img {
     width: 100%;
@@ -1447,7 +1676,7 @@
     font-size: 10px;
     font-weight: 700;
     opacity: 0.9;
-    border-bottom: 1px solid rgba(255,255,255,0.2);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
     padding-bottom: 4px;
     margin-bottom: 6px;
   }
