@@ -1,4 +1,24 @@
 <script lang="ts">
+  import type { User } from '../models/user';
+
+  interface CatalogProps {
+    currentUser?: User | null;
+    activeTenantId?: string;
+  }
+
+  let { currentUser = null, activeTenantId = "" }: CatalogProps = $props();
+
+  // Fallback to localStorage if currentUser is not passed
+  let localUser: User | null = null;
+  const auth = localStorage.getItem("vessel_auth");
+  if (auth) {
+    try {
+      localUser = JSON.parse(auth).user;
+    } catch (e) {}
+  }
+
+  const user = $derived(currentUser || localUser);
+
   let searchQuery = $state<string>('');
   let isDetailPanelOpen = $state<boolean>(false);
 
@@ -14,18 +34,188 @@
   }
 
   let selectedProduct = $state<CatalogProduct | null>(null);
+  let products = $state<CatalogProduct[]>([]);
+  let stats = $state<{
+    total_products: number;
+    active_products: number;
+    low_stock_products: number;
+    out_of_stock: number;
+    total_categories: number;
+  }>({
+    total_products: 0,
+    active_products: 0,
+    low_stock_products: 0,
+    out_of_stock: 0,
+    total_categories: 0
+  });
 
-  // Products
-  const products: CatalogProduct[] = [
-    { id: 'trb', name: 'V8 High-Pressure Turbocharger', price: 1249.00, stock: 3, category: 'Engine Systems', sku: 'TRB-001-X', lowStock: true, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCMppkKlF-YKgTEhfmDIYmW2B17LVYvYXtm3mYkjA64ShcfMk2if1bZm5GNoOKQ4iWzz-nNBd1Euu5tasdq9oOM4X9oaHPpqLVjaH3RnRAfNBp_4kqLWiSb7ek5EnPguZtWxWznADNemit-gSRowUQu6zfbJ7Wa1KjgID9_jvvX7wRkpaZ1LEV64gt_k14yJNVU5ZI5JxCIOFAnET-RQuR4yi5O3bOF5f_EmiZgM4_cihvj608AyRP1I6M3cip_8tQPyUTRO6C3Rw8' },
-    { id: 'brk', name: 'Ceramic Performance Brake Pads', price: 345.50, stock: 42, category: 'Braking', sku: 'BRK-552-L', lowStock: false, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBxdBFTykXCUBTWxhsETUlv64d4MVHl3pMRP-0QCdSa5bNFlZxW2TxHBfV-H8lw6RDIwvoNgyoeBH6iawpoylMxkr1ANTiJNc7IQwA73AP1nRjsRQzIXw_aMh7ubqtTb0T6OGMy3QgXsarMaPTkmFuaW7jlHg5IM4nyG5OsDReIOo7zNaQi1oC7FH7Vwqqkc8HTG-TOr908lExhWn79Fs3upb6Zk8LHDRn8EmxYnakT1QDJVxlE8CiWjPzP67S9fsl4D0ox_8-DgJc' },
-    { id: 'oil', name: 'Platinum 5W-30 Motor Oil', price: 54.99, stock: 156, category: 'Lubricants', sku: 'OIL-990-P', lowStock: false, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAHTtuRLF9NysYRophjTDfEoBJBCMvgSWcKfqNIvpCeMIqY6nd8KN_syJz0Xe9RaAaeHImGsRuJA6Z6CtEdicOtfRJ9CyiIdD7382xLwm-Qj78o6Gr677XHuN8XAxFKbmzxSgKaK1w9VNuwbwpURXK5GoyUUVMc4xVp63JTHdfvrc8t4gfnekOdrnBxHFFVPA2_teENBkH1K28w48ddfD52jUJm8kfMa41c1rV96IycTIMRPhwZs1G37mSv3yHkrVpjmaEBCO4xgcw' },
-    { id: 'led', name: 'Adaptive Matrix LED Headlight', price: 890.00, stock: 12, category: 'Electrical', sku: 'LED-707-A', lowStock: false, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuA2ONfh_bhx79KxS3zoq5403Ki980c3UVsNVSgbcL_YxgouZc1U0LPmV2p-qTn4gbfx4mwL6gDshaSHPBa2bM6_YXMlFspTw3Zyrs2UxJbEmXhIg9o832xudkDLx1D7Lh3Cu-dAl_8NvlP2XfG5EbivfTCzPZ022V96URhQopQ8LcQiM5flo3-YKie1gRzF_MCUyYbNCW4bCQcjvFESlyB3mNW5CEYmN7fjroN1ESJWOKTXpqaTWkEnNHGMuHjz9DX6Bc7R_ztikiY' }
-  ];
+  interface ActivityLog {
+    id: string;
+    title: string;
+    desc: string;
+    time: string;
+    status: 'active' | 'success' | 'neutral';
+  }
 
-  let filteredProducts = $derived<CatalogProduct[]>(
-    products.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.sku.toLowerCase().includes(searchQuery.toLowerCase()) || p.category.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  let productActivity = $state<ActivityLog[]>([]);
+  let isLoading = $state<boolean>(false);
+  let isActivityLoading = $state<boolean>(false);
+
+  const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1';
+
+  /**
+   * Get headers for authenticated API requests
+   */
+  function getHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const auth = localStorage.getItem("vessel_auth");
+    if (auth) {
+      try {
+        const data = JSON.parse(auth);
+        headers["Authorization"] = `Bearer ${data.token}`;
+      } catch (e) {}
+    }
+    return headers;
+  }
+
+  /**
+   * HTTP Client Utility
+   */
+  async function apiCall(path: string, options: RequestInit = {}): Promise<any> {
+    const mergedHeaders = new Headers(getHeaders());
+    if (options.headers) {
+      new Headers(options.headers).forEach((value, key) => {
+        mergedHeaders.set(key, value);
+      });
+    }
+
+    let url = `${API_BASE}${path}`;
+
+    // Handle System Admin tenant override if activeTenantId is set
+    if (user?.role === "system_admin" && activeTenantId) {
+      try {
+        const urlObj = new URL(url);
+        urlObj.searchParams.set("tenant_id", activeTenantId);
+        url = urlObj.toString();
+      } catch (e) {
+        const separator = url.includes("?") ? "&" : "?";
+        url = `${url}${separator}tenant_id=${activeTenantId}`;
+      }
+    }
+
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers: mergedHeaders,
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(
+          body?.error?.message || `Request failed (${response.status})`
+        );
+      }
+      if (response.status === 204) return null;
+      return await response.json();
+    } catch (e) {
+      console.error(`API call to ${path} failed:`, e);
+      throw e;
+    }
+  }
+
+  /**
+   * Fetch products matching query
+   */
+  async function fetchProducts(search: string = ''): Promise<void> {
+    isLoading = true;
+    try {
+      const res = await apiCall(`/catalog/products?search=${encodeURIComponent(search)}`);
+      if (res && res.data) {
+        products = res.data.map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          price: p.price,
+          stock: p.stock,
+          category: p.category_name || p.category_id || 'General',
+          sku: p.sku,
+          lowStock: p.low_stock ?? (p.stock <= 10),
+          image: p.image_url || 'https://lh3.googleusercontent.com/aida-public/AB6AXuCDcVZDjz5981HmGg6HPWmS_nHxzMJkpGFa6tJhIJwrBVYhI6IQ50aeQndH-1WfhjW3rRlYtV_bKXdI22Ddh5LnLHvfzaj-LjsGqlZ4SI9E717PDuGyI4jRtYjtGjWSyaePmuiXsckmsredkDWyyBHkkJ_-fxehKEbfbtmaaDNaz-S1FWEubUE009ThBmWb3pp66hiY4oyID6hkFfHlN1iPOYacBwCyVTPicWGdYH-OA8DJwkr4cQ61jw907idE01rADuFuxItht_s'
+        }));
+      }
+    } catch (e) {
+      console.error('Failed to fetch products:', e);
+      products = [];
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  /**
+   * Fetch stats for header cards
+   */
+  async function fetchStats(): Promise<void> {
+    try {
+      const res = await apiCall('/catalog/stats');
+      if (res) {
+        stats = {
+          total_products: res.total_products ?? 0,
+          active_products: res.active_products ?? 0,
+          low_stock_products: res.low_stock_products ?? 0,
+          out_of_stock: res.out_of_stock ?? 0,
+          total_categories: res.total_categories ?? 0
+        };
+      }
+    } catch (e) {
+      console.error('Failed to fetch stats:', e);
+    }
+  }
+
+  /**
+   * Fetch audit activity for selected product
+   */
+  async function fetchActivity(productId: string): Promise<void> {
+    isActivityLoading = true;
+    try {
+      const res = await apiCall(`/catalog/products/${productId}/activity?limit=20`);
+      if (res && Array.isArray(res)) {
+        productActivity = res.map((log: any) => {
+          let status: 'active' | 'success' | 'neutral' = 'neutral';
+          const actionLower = (log.action || '').toLowerCase();
+          const descLower = (log.description || '').toLowerCase();
+
+          if (descLower.includes('error') || descLower.includes('fail') || actionLower.includes('fail')) {
+            status = 'neutral';
+          } else if (descLower.includes('sync') || descLower.includes('update') || actionLower.includes('sync')) {
+            status = 'success';
+          } else if (descLower.includes('reserve') || descLower.includes('order') || actionLower.includes('reserve')) {
+            status = 'active';
+          }
+
+          let timeFormatted = 'N/A';
+          if (log.created_at) {
+            try {
+              const d = new Date(log.created_at);
+              timeFormatted = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            } catch (e) {}
+          }
+
+          return {
+            id: log.id || Math.random().toString(),
+            title: log.action || 'Product Updated',
+            desc: log.description || '',
+            time: timeFormatted,
+            status
+          };
+        });
+      } else {
+        productActivity = [];
+      }
+    } catch (e) {
+      console.warn('Failed to fetch activity logs:', e);
+      productActivity = [];
+    } finally {
+      isActivityLoading = false;
+    }
+  }
 
   function openDetail(product: CatalogProduct): void {
     selectedProduct = product;
@@ -35,6 +225,26 @@
   function closeDetail(): void {
     isDetailPanelOpen = false;
   }
+
+  // Reactive Effect: Reload catalog data when activeTenantId changes
+  $effect(() => {
+    const tenant = activeTenantId;
+    fetchStats();
+  });
+
+  // Reactive Effect: Fetch products on search or tenant change
+  $effect(() => {
+    const query = searchQuery;
+    const tenant = activeTenantId;
+    fetchProducts(query);
+  });
+
+  // Reactive Effect: Fetch activity logs when product is selected
+  $effect(() => {
+    if (selectedProduct) {
+      fetchActivity(selectedProduct.id);
+    }
+  });
 </script>
 
 <div class="catalog-view custom-scrollbar">
@@ -59,15 +269,15 @@
   <!-- Summary Cards Row -->
   <div class="stats-grid">
     <div class="stat-card">
-      <span class="stat-lbl">Total Inventory</span>
-      <span class="stat-val">14,208</span>
-      <span class="stat-trend trend-up">
-        <span class="material-symbols-outlined text-[14px]">trending_up</span> 12% vs last month
+      <span class="stat-lbl">Total Products</span>
+      <span class="stat-val">{stats.total_products}</span>
+      <span class="stat-trend trend-info">
+        <span class="material-symbols-outlined text-[14px]">info</span> {stats.active_products} Active Products
       </span>
     </div>
     <div class="stat-card">
       <span class="stat-lbl">Low Stock Alerts</span>
-      <span class="stat-val val-warning">24</span>
+      <span class="stat-val val-warning">{stats.low_stock_products}</span>
       <span class="stat-trend trend-neutral">Requires immediate attention</span>
     </div>
     <div class="stat-card">
@@ -101,45 +311,57 @@
     </div>
 
     <!-- Bento Grid -->
-    <div class="bento-grid">
-      {#each filteredProducts as prod}
-        <div class="product-card {prod.lowStock ? 'warning-border' : ''}">
-          <div class="prod-img-box">
-            <img src={prod.image} alt={prod.name} class="prod-img" />
-            {#if prod.lowStock}
-              <div class="low-stock-badge">
-                <span class="material-symbols-outlined text-[12px]">warning</span> Low Stock
-              </div>
-            {/if}
-          </div>
-          <div class="prod-body">
-            <h3 class="prod-name">{prod.name}</h3>
-            <p class="prod-cat">Category: {prod.category}</p>
-            
-            <div class="prod-footer">
-              <div class="prod-sku-box">
-                <span class="prod-sku-lbl">SKU: {prod.sku}</span>
-                <span class="prod-price font-data-mono">${prod.price.toFixed(2)}</span>
-              </div>
-              <div class="prod-stock-box">
-                <span class="prod-stock-lbl">Stock</span>
-                <span class="prod-stock-val {prod.lowStock ? 'text-warning' : 'text-success'}">
-                  {prod.stock} Units
-                </span>
-              </div>
+    {#if isLoading}
+      <div class="loading-container">
+        <span class="material-symbols-outlined animate-spin text-[32px] text-secondary">sync</span>
+        <p>Loading catalog products...</p>
+      </div>
+    {:else if products.length === 0}
+      <div class="empty-container">
+        <span class="material-symbols-outlined text-[48px] text-outline-variant">inventory_2</span>
+        <p>No products found matching your search.</p>
+      </div>
+    {:else}
+      <div class="bento-grid">
+        {#each products as prod}
+          <div class="product-card {prod.lowStock ? 'warning-border' : ''}">
+            <div class="prod-img-box">
+              <img src={prod.image} alt={prod.name} class="prod-img" />
+              {#if prod.lowStock}
+                <div class="low-stock-badge">
+                  <span class="material-symbols-outlined text-[12px]">warning</span> Low Stock
+                </div>
+              {/if}
             </div>
+            <div class="prod-body">
+              <h3 class="prod-name">{prod.name}</h3>
+              <p class="prod-cat">Category: {prod.category}</p>
+              
+              <div class="prod-footer">
+                <div class="prod-sku-box">
+                  <span class="prod-sku-lbl">SKU: {prod.sku}</span>
+                  <span class="prod-price font-data-mono">${prod.price.toFixed(2)}</span>
+                </div>
+                <div class="prod-stock-box">
+                  <span class="prod-stock-lbl">Stock</span>
+                  <span class="prod-stock-val {prod.lowStock ? 'text-warning' : 'text-success'}">
+                    {prod.stock} Units
+                  </span>
+                </div>
+              </div>
 
-            <div class="prod-actions">
-              <button class="btn btn-primary flex-grow" onclick={() => openDetail(prod)}>
-                Reserve / View Details
-              </button>
-              <button class="btn btn-ghost p-2"><span class="material-symbols-outlined text-[18px]">edit</span></button>
-              <button class="btn btn-ghost p-2"><span class="material-symbols-outlined text-[18px]">more_vert</span></button>
+              <div class="prod-actions">
+                <button class="btn btn-primary flex-grow" onclick={() => openDetail(prod)}>
+                  Reserve / View Details
+                </button>
+                <button class="btn btn-ghost p-2"><span class="material-symbols-outlined text-[18px]">edit</span></button>
+                <button class="btn btn-ghost p-2"><span class="material-symbols-outlined text-[18px]">more_vert</span></button>
+              </div>
             </div>
           </div>
-        </div>
-      {/each}
-    </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   <!-- SLIDE-OVER SIDEBAR DETAILS PANEL -->
@@ -174,11 +396,11 @@
           <div class="stock-rows">
             <div class="stock-row">
               <span>Physical Stock (Warehouse A)</span>
-              <span class="font-bold">{selectedProduct.stock + 2} Units</span>
+              <span class="font-bold">{selectedProduct.stock} Units</span>
             </div>
             <div class="stock-row">
               <span>Reserved in Chats</span>
-              <span class="text-warning font-bold">2 Units</span>
+              <span class="text-warning font-bold">0 Units</span>
             </div>
             <div class="stock-row border-total">
               <span class="font-bold">Net Sellable Stock</span>
@@ -190,29 +412,36 @@
         <!-- Recent Activity Logs -->
         <div class="activity-section">
           <h4 class="section-title">Recent Activity Log</h4>
-          <div class="timeline">
-            <div class="timeline-item active-dot">
-              <p class="timeline-title">Stock Reserved</p>
-              <p class="timeline-desc">Agent Carlos reserved 1 unit for WhatsApp Customer Carlos Mendoza</p>
-              <span class="timeline-time font-data-mono">14:22 PM</span>
+          {#if isActivityLoading}
+            <div class="activity-loading">
+              <span class="material-symbols-outlined animate-spin text-[16px] text-secondary">sync</span>
+              <span>Loading activity log...</span>
             </div>
-            <div class="timeline-item success-dot">
-              <p class="timeline-title">ERP Sync Complete</p>
-              <p class="timeline-desc">Inventory levels updated from Saint SQL server</p>
-              <span class="timeline-time font-data-mono">14:15 PM</span>
+          {:else if productActivity.length === 0}
+            <p class="empty-activity-text">No recent activity logs found for this product.</p>
+          {:else}
+            <div class="timeline">
+              {#each productActivity as log}
+                <div class="timeline-item {log.status}-dot">
+                  <p class="timeline-title">{log.title}</p>
+                  <p class="timeline-desc">{log.desc}</p>
+                  <span class="timeline-time font-data-mono">{log.time}</span>
+                </div>
+              {/each}
             </div>
-            <div class="timeline-item neutral-dot">
-              <p class="timeline-title">Price Synchronized</p>
-              <p class="timeline-desc">Base price updated from regional price list</p>
-              <span class="timeline-time font-data-mono">09:02 AM</span>
-            </div>
-          </div>
+          {/if}
         </div>
       </div>
 
       <div class="sidebar-actions">
         <button class="btn btn-ghost flex-grow" onclick={closeDetail}>Close View</button>
-        <button class="btn btn-primary flex-grow">Manual Refresh</button>
+        <button class="btn btn-primary flex-grow" onclick={() => selectedProduct && fetchActivity(selectedProduct.id)} disabled={isActivityLoading}>
+          {#if isActivityLoading}
+            <span class="material-symbols-outlined animate-spin text-[16px]">sync</span> Updating...
+          {:else}
+            Manual Refresh
+          {/if}
+        </button>
       </div>
     </aside>
   {/if}
@@ -635,5 +864,43 @@
     border-top: 1px solid var(--border-subtle);
     display: flex;
     gap: 12px;
+  }
+
+  .loading-container, .empty-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 20px;
+    gap: 12px;
+    color: var(--on-surface-variant);
+    font-size: 14px;
+    width: 100%;
+  }
+
+  .activity-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--on-surface-variant);
+    padding: 8px 0;
+  }
+
+  .empty-activity-text {
+    font-size: 12px;
+    color: var(--outline);
+    font-style: italic;
+    padding: 8px 0;
+  }
+
+  .animate-spin {
+    animation: spin 1s linear infinite;
+    display: inline-block;
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
   }
 </style>

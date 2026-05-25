@@ -321,7 +321,7 @@
       {#if currentView === 'inbox'}
         <InboxView currentUser={currentUser} activeTenantId={activeTenantId} />
       {:else if currentView === 'catalog'}
-        <CatalogView />
+        <CatalogView currentUser={currentUser} activeTenantId={activeTenantId} />
       {:else if currentView === 'analytics'}
         <AnalyticsView />
       {:else if currentView === 'orders'}
