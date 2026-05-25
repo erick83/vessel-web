@@ -873,251 +873,267 @@
 
   <!-- COLUMN 2: ACTIVE CHAT (FLUID) -->
   <section class="chat-column">
-    <!-- Active Chat Header -->
-    <header class="chat-header">
-      <div class="chat-header-info">
-        <div class="avatar-fallback">
-          {activeThread ? activeThread.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'CM'}
-        </div>
-        <div>
-          <h3 class="chat-title">{activeThread ? activeThread.name : 'Select a Chat'}</h3>
-          <div class="chat-subtitle">
-            <span class="online-indicator"></span>
-            <span>Online</span>
+    {#if activeThreadId && activeThread}
+      <!-- Active Chat Header -->
+      <header class="chat-header">
+        <div class="chat-header-info">
+          <div class="avatar-fallback">
+            {activeThread ? activeThread.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'CM'}
+          </div>
+          <div>
+            <h3 class="chat-title">{activeThread ? activeThread.name : 'Select a Chat'}</h3>
+            <div class="chat-subtitle">
+              <span class="online-indicator"></span>
+              <span>Online</span>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="chat-actions" style="position: relative;">
-        <button class="icon-btn" title="Call"><span class="material-symbols-outlined">call</span></button>
-        <button class="icon-btn" title="Simulate payment from customer webhook" onclick={simulateWebhookPayment}>
-          <span class="material-symbols-outlined" style="color: var(--action-green); font-weight: bold;">account_balance_wallet</span>
-        </button>
-        <button class="icon-btn" title="Options" onclick={() => showOptionsDropdown = !showOptionsDropdown}>
-          <span class="material-symbols-outlined">more_vert</span>
-        </button>
+        <div class="chat-actions" style="position: relative;">
+          <button class="icon-btn" title="Call"><span class="material-symbols-outlined">call</span></button>
+          <button class="icon-btn" title="Simulate payment from customer webhook" onclick={simulateWebhookPayment}>
+            <span class="material-symbols-outlined" style="color: var(--action-green); font-weight: bold;">account_balance_wallet</span>
+          </button>
+          <button class="icon-btn" title="Options" onclick={() => showOptionsDropdown = !showOptionsDropdown}>
+            <span class="material-symbols-outlined">more_vert</span>
+          </button>
 
-        {#if showOptionsDropdown && activeThread}
-          <div class="options-dropdown">
-            <div class="dropdown-section">
-              <span class="section-label">Prioridad</span>
-              <button class="dropdown-item" onclick={() => changePriority('high')}>
-                <span class="material-symbols-outlined text-warning">priority_high</span> Alta
-              </button>
-              <button class="dropdown-item" onclick={() => changePriority('medium')}>
-                <span class="material-symbols-outlined text-muted">horizontal_rule</span> Media
-              </button>
-              <button class="dropdown-item" onclick={() => changePriority('low')}>
-                <span class="material-symbols-outlined text-success">keyboard_arrow_down</span> Baja
-              </button>
-            </div>
-            
-            <div class="dropdown-divider"></div>
-            
-            <div class="dropdown-section">
-              <span class="section-label">Estado</span>
-              <button class="dropdown-item" onclick={() => changeStatus('active')}>
-                <span class="material-symbols-outlined">chat_bubble</span> Activo
-              </button>
-              <button class="dropdown-item" onclick={() => changeStatus('pending')}>
-                <span class="material-symbols-outlined">schedule</span> Pendiente
-              </button>
-              <button class="dropdown-item" onclick={() => changeStatus('closed')}>
-                <span class="material-symbols-outlined">check_circle</span> Cerrado
-              </button>
-            </div>
-
-            {#if user}
-              <div class="dropdown-divider"></div>
+          {#if showOptionsDropdown && activeThread}
+            <div class="options-dropdown">
               <div class="dropdown-section">
-                <span class="section-label">Asignación</span>
-                <button class="dropdown-item" onclick={assignToMe}>
-                  <span class="material-symbols-outlined">person</span> Asignar a mí
+                <span class="section-label">Prioridad</span>
+                <button class="dropdown-item" onclick={() => changePriority('high')}>
+                  <span class="material-symbols-outlined text-warning">priority_high</span> Alta
+                </button>
+                <button class="dropdown-item" onclick={() => changePriority('medium')}>
+                  <span class="material-symbols-outlined text-muted">horizontal_rule</span> Media
+                </button>
+                <button class="dropdown-item" onclick={() => changePriority('low')}>
+                  <span class="material-symbols-outlined text-success">keyboard_arrow_down</span> Baja
                 </button>
               </div>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    </header>
-
-    <!-- Chat Messages Area -->
-    <div class="chat-messages custom-scrollbar">
-      {#each messages as msg}
-        {#if msg.sender === 'system'}
-          <div class="system-message">
-            <span>{msg.text}</span>
-          </div>
-        {:else}
-          <div class="message-row {msg.sender === 'agent' ? 'row-right' : 'row-left'}">
-            <div class="message-bubble {msg.sender === 'agent' ? 'bubble-right' : 'bubble-left'}">
-              <p class="message-text">{msg.text}</p>
               
-              <!-- Check if message is interactive product carousel -->
-              {#if msg.isCarousel}
-                <div class="chat-carousel custom-scrollbar">
-                  {#each msg.products as prod}
-                    <div class="carousel-card">
-                      <img src={prod.image} alt={prod.name} class="carousel-img" />
-                      <div class="carousel-body">
-                        <h5 class="carousel-name">{prod.name}</h5>
-                        <p class="carousel-price font-data-mono">${prod.price.toFixed(2)}</p>
-                        <button class="carousel-btn" onclick={() => selectCarouselProduct(prod)}>
-                          Select Option
-                        </button>
-                      </div>
-                    </div>
-                  {/each}
-                </div>
-              {/if}
+              <div class="dropdown-divider"></div>
+              
+              <div class="dropdown-section">
+                <span class="section-label">Estado</span>
+                <button class="dropdown-item" onclick={() => changeStatus('active')}>
+                  <span class="material-symbols-outlined">chat_bubble</span> Activo
+                </button>
+                <button class="dropdown-item" onclick={() => changeStatus('pending')}>
+                  <span class="material-symbols-outlined">schedule</span> Pendiente
+                </button>
+                <button class="dropdown-item" onclick={() => changeStatus('closed')}>
+                  <span class="material-symbols-outlined">check_circle</span> Cerrado
+                </button>
+              </div>
 
-              <!-- Check if message is payment link -->
-              {#if msg.isPaymentLink}
-                <div class="payment-link-bubble-box">
-                  <div class="pay-box-header">
-                    <span class="material-symbols-outlined">credit_card</span>
-                    <span>Generado por Vessel API</span>
-                  </div>
-                  <div class="pay-box-body">
-                    <div class="pay-box-row"><span>Total:</span><span class="font-data-mono font-bold">${msg.amount.toFixed(2)}</span></div>
-                    <div class="pay-box-row"><span>Ref:</span><span class="font-data-mono">{msg.ref}</span></div>
-                  </div>
+              {#if user}
+                <div class="dropdown-divider"></div>
+                <div class="dropdown-section">
+                  <span class="section-label">Asignación</span>
+                  <button class="dropdown-item" onclick={assignToMe}>
+                    <span class="material-symbols-outlined">person</span> Asignar a mí
+                  </button>
                 </div>
               {/if}
             </div>
-            <span class="message-time">{msg.time}</span>
-          </div>
-        {/if}
-      {/each}
-    </div>
-
-    <!-- Chat Input Area -->
-    <footer class="chat-input-area">
-      <div class="quick-btns">
-        <button class="quick-btn" onclick={sendCatalogOptions}>
-          <span class="material-symbols-outlined text-[16px]">bolt</span> Quick Catalog
-        </button>
-        <button class="quick-btn">
-          <span class="material-symbols-outlined text-[16px]">attachment</span> File
-        </button>
-        <button class="quick-btn" onclick={openPaymentModal}>
-          <span class="material-symbols-outlined text-[16px]">credit_card</span> Payment Link
-        </button>
-      </div>
-      <div class="input-row">
-        <div class="input-wrapper">
-          <textarea 
-            placeholder="Type a message..." 
-            bind:value={newMessage}
-            onkeydown={(e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
-          ></textarea>
-          <button class="emoji-btn"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
+          {/if}
         </div>
-        <button class="send-btn" onclick={handleSendMessage}>
-          <span class="material-symbols-outlined">send</span>
-        </button>
+      </header>
+
+      <!-- Chat Messages Area -->
+      <div class="chat-messages custom-scrollbar">
+        {#each messages as msg}
+          {#if msg.sender === 'system'}
+            <div class="system-message">
+              <span>{msg.text}</span>
+            </div>
+          {:else}
+            <div class="message-row {msg.sender === 'agent' ? 'row-right' : 'row-left'}">
+              <div class="message-bubble {msg.sender === 'agent' ? 'bubble-right' : 'bubble-left'}">
+                <p class="message-text">{msg.text}</p>
+                
+                <!-- Check if message is interactive product carousel -->
+                {#if msg.isCarousel}
+                  <div class="chat-carousel custom-scrollbar">
+                    {#each msg.products as prod}
+                      <div class="carousel-card">
+                        <img src={prod.image} alt={prod.name} class="carousel-img" />
+                        <div class="carousel-body">
+                          <h5 class="carousel-name">{prod.name}</h5>
+                          <p class="carousel-price font-data-mono">${prod.price.toFixed(2)}</p>
+                          <button class="carousel-btn" onclick={() => selectCarouselProduct(prod)}>
+                            Select Option
+                          </button>
+                        </div>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+
+                <!-- Check if message is payment link -->
+                {#if msg.isPaymentLink}
+                  <div class="payment-link-bubble-box">
+                    <div class="pay-box-header">
+                      <span class="material-symbols-outlined">credit_card</span>
+                      <span>Generado por Vessel API</span>
+                    </div>
+                    <div class="pay-box-body">
+                      <div class="pay-box-row"><span>Total:</span><span class="font-data-mono font-bold">${msg.amount.toFixed(2)}</span></div>
+                      <div class="pay-box-row"><span>Ref:</span><span class="font-data-mono">{msg.ref}</span></div>
+                    </div>
+                  </div>
+                {/if}
+              </div>
+              <span class="message-time">{msg.time}</span>
+            </div>
+          {/if}
+        {/each}
       </div>
-    </footer>
+
+      <!-- Chat Input Area -->
+      <footer class="chat-input-area">
+        <div class="quick-btns">
+          <button class="quick-btn" onclick={sendCatalogOptions}>
+            <span class="material-symbols-outlined text-[16px]">bolt</span> Quick Catalog
+          </button>
+          <button class="quick-btn">
+            <span class="material-symbols-outlined text-[16px]">attachment</span> File
+          </button>
+          <button class="quick-btn" onclick={openPaymentModal}>
+            <span class="material-symbols-outlined text-[16px]">credit_card</span> Payment Link
+          </button>
+        </div>
+        <div class="input-row">
+          <div class="input-wrapper">
+            <textarea 
+              placeholder="Type a message..." 
+              bind:value={newMessage}
+              onkeydown={(e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
+            ></textarea>
+            <button class="emoji-btn"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
+          </div>
+          <button class="send-btn" onclick={handleSendMessage}>
+            <span class="material-symbols-outlined">send</span>
+          </button>
+        </div>
+      </footer>
+    {:else}
+      <div class="chat-empty-state">
+        <span class="material-symbols-outlined empty-icon">forum</span>
+        <h3>Bandeja de Entrada de Vessel</h3>
+        <p>Selecciona una conversación de la bandeja de entrada para comenzar a interactuar con el cliente, enviar carruseles de productos o generar enlaces de pago.</p>
+      </div>
+    {/if}
   </section>
 
   <!-- COLUMN 3: CONTEXTUAL SIDEBAR (360px) -->
   <section class="context-column">
-    <!-- Customer Profile -->
-    <div class="sidebar-widget profile-widget">
-      <h4 class="widget-title">Customer Profile</h4>
-      <div class="profile-summary">
-        <div class="profile-avatar">
-          {activeThread ? activeThread.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'CM'}
-        </div>
-        <div>
-          <h3 class="profile-name">{activeThread ? activeThread.name : 'Select Customer'}</h3>
-          <p class="profile-phone">{activeThread ? activeThread.phone : ''}</p>
-        </div>
-      </div>
-      <div class="profile-tags">
-        {#if activeThread && activeThread.tags}
-          {#each activeThread.tags as tag}
-            <span class="badge-tag">{tag}</span>
-          {/each}
-        {/if}
-        <button class="add-tag-btn">+ ADD TAG</button>
-      </div>
-      <div class="profile-stats">
-        <div>
-          <span class="stat-lbl">Lifetime Value</span>
-          <span class="stat-val font-data-mono">$1,240.50</span>
-        </div>
-        <div>
-          <span class="stat-lbl">Last Order</span>
-          <span class="stat-val font-data-mono">12 Oct 2023</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Quick Catalog Search widget -->
-    <div class="sidebar-widget catalog-widget">
-      <div class="widget-header">
-        <h4 class="widget-title">Quick Catalog</h4>
-        <span class="material-symbols-outlined cursor-pointer">filter_list</span>
-      </div>
-      
-      <div class="catalog-search-wrapper">
-        <span class="material-symbols-outlined search-icon">search</span>
-        <input 
-          type="text" 
-          placeholder="Search inventory..." 
-          bind:value={catalogSearch} 
-          class="catalog-search-input"
-        />
-      </div>
-
-      <div class="quick-catalog-list custom-scrollbar">
-        {#each filteredProducts as product}
-          <div class="catalog-mini-card">
-            <img src={product.image} alt={product.name} class="mini-card-img" />
-            <div class="mini-card-info">
-              <h5 class="mini-card-name">{product.name}</h5>
-              <p class="mini-card-price font-data-mono">${product.price.toFixed(2)}</p>
-            </div>
-            <button class="mini-card-add-btn" onclick={() => addToCart(product)}>
-              <span class="material-symbols-outlined">add</span>
-            </button>
+    {#if activeThreadId && activeThread}
+      <!-- Customer Profile -->
+      <div class="sidebar-widget profile-widget">
+        <h4 class="widget-title">Customer Profile</h4>
+        <div class="profile-summary">
+          <div class="profile-avatar">
+            {activeThread ? activeThread.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'CM'}
           </div>
-        {/each}
-      </div>
-    </div>
-
-    <!-- Cart Summary -->
-    <div class="sidebar-widget cart-widget">
-      <h4 class="widget-title">Current Order</h4>
-      {#if cart.length === 0}
-        <div class="empty-cart-state">
-          <p>No items added to order yet.</p>
+          <div>
+            <h3 class="profile-name">{activeThread ? activeThread.name : 'Select Customer'}</h3>
+            <p class="profile-phone">{activeThread ? activeThread.phone : ''}</p>
+          </div>
         </div>
-      {:else}
-        <div class="cart-items-list custom-scrollbar">
-          {#each cart as item}
-            <div class="cart-item-row">
-              <span class="cart-item-qty">{item.quantity}x</span>
-              <span class="cart-item-name">{item.name}</span>
-              <span class="cart-item-price font-data-mono">${(item.price * item.quantity).toFixed(2)}</span>
-              <button class="cart-item-remove" onclick={() => removeFromCart(item.id)}>
-                <span class="material-symbols-outlined">close</span>
+        <div class="profile-tags">
+          {#if activeThread && activeThread.tags}
+            {#each activeThread.tags as tag}
+              <span class="badge-tag">{tag}</span>
+            {/each}
+          {/if}
+          <button class="add-tag-btn">+ ADD TAG</button>
+        </div>
+        <div class="profile-stats">
+          <div>
+            <span class="stat-lbl">Lifetime Value</span>
+            <span class="stat-val font-data-mono">$1,240.50</span>
+          </div>
+          <div>
+            <span class="stat-lbl">Last Order</span>
+            <span class="stat-val font-data-mono">12 Oct 2023</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Catalog Search widget -->
+      <div class="sidebar-widget catalog-widget">
+        <div class="widget-header">
+          <h4 class="widget-title">Quick Catalog</h4>
+          <span class="material-symbols-outlined cursor-pointer">filter_list</span>
+        </div>
+        
+        <div class="catalog-search-wrapper">
+          <span class="material-symbols-outlined search-icon">search</span>
+          <input 
+            type="text" 
+            placeholder="Search inventory..." 
+            bind:value={catalogSearch} 
+            class="catalog-search-input"
+          />
+        </div>
+
+        <div class="quick-catalog-list custom-scrollbar">
+          {#each filteredProducts as product}
+            <div class="catalog-mini-card">
+              <img src={product.image} alt={product.name} class="mini-card-img" />
+              <div class="mini-card-info">
+                <h5 class="mini-card-name">{product.name}</h5>
+                <p class="mini-card-price font-data-mono">${product.price.toFixed(2)}</p>
+              </div>
+              <button class="mini-card-add-btn" onclick={() => addToCart(product)}>
+                <span class="material-symbols-outlined">add</span>
               </button>
             </div>
           {/each}
         </div>
-      {/if}
-      
-      <div class="cart-footer">
-        <div class="cart-total-row">
-          <span>Total:</span>
-          <span class="cart-total-val font-data-mono">${cartTotal.toFixed(2)}</span>
-        </div>
-        <button class="btn btn-navy w-full" disabled={cart.length === 0} onclick={openPaymentModal}>
-          Review Order <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
-        </button>
       </div>
-    </div>
+
+      <!-- Cart Summary -->
+      <div class="sidebar-widget cart-widget">
+        <h4 class="widget-title">Current Order</h4>
+        {#if cart.length === 0}
+          <div class="empty-cart-state">
+            <p>No items added to order yet.</p>
+          </div>
+        {:else}
+          <div class="cart-items-list custom-scrollbar">
+            {#each cart as item}
+              <div class="cart-item-row">
+                <span class="cart-item-qty">{item.quantity}x</span>
+                <span class="cart-item-name">{item.name}</span>
+                <span class="cart-item-price font-data-mono">${(item.price * item.quantity).toFixed(2)}</span>
+                <button class="cart-item-remove" onclick={() => removeFromCart(item.id)}>
+                  <span class="material-symbols-outlined">close</span>
+                </button>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        
+        <div class="cart-footer">
+          <div class="cart-total-row">
+            <span>Total:</span>
+            <span class="cart-total-val font-data-mono">${cartTotal.toFixed(2)}</span>
+          </div>
+          <button class="btn btn-navy w-full" disabled={cart.length === 0} onclick={openPaymentModal}>
+            Review Order <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+          </button>
+        </div>
+      </div>
+    {:else}
+      <div class="sidebar-empty-state">
+        <span class="material-symbols-outlined empty-sidebar-icon">quick_reference_all</span>
+        <h4>Detalles del Cliente</h4>
+        <p>Selecciona un chat de la bandeja para ver el perfil del cliente, su historial de compras, y crear su orden actual.</p>
+      </div>
+    {/if}
   </section>
 
   <!-- PAYMENT GENERATOR MODAL -->
@@ -1951,5 +1967,64 @@
   }
   .text-muted {
     color: var(--on-surface-variant) !important;
+  }
+
+  /* Empty States */
+  .chat-empty-state {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    background-color: var(--surface-container-lowest);
+    color: var(--on-surface-variant);
+    text-align: center;
+    height: 100%;
+  }
+  .chat-empty-state .empty-icon {
+    font-size: 64px;
+    color: var(--secondary-container);
+    margin-bottom: 16px;
+    opacity: 0.8;
+  }
+  .chat-empty-state h3 {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--vessel-navy);
+    margin-bottom: 8px;
+  }
+  .chat-empty-state p {
+    font-size: 13px;
+    max-width: 420px;
+    line-height: 1.5;
+    color: var(--on-surface-variant);
+  }
+
+  .sidebar-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 24px;
+    color: var(--on-surface-variant);
+    text-align: center;
+    height: 100%;
+  }
+  .sidebar-empty-state .empty-sidebar-icon {
+    font-size: 48px;
+    color: var(--outline-variant);
+    margin-bottom: 16px;
+  }
+  .sidebar-empty-state h4 {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--vessel-navy);
+    margin-bottom: 8px;
+  }
+  .sidebar-empty-state p {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--on-surface-variant);
   }
 </style>
