@@ -325,7 +325,7 @@
       {:else if currentView === 'analytics'}
         <AnalyticsView />
       {:else if currentView === 'orders'}
-        <OrdersView />
+        <OrdersView currentUser={currentUser} activeTenantId={activeTenantId} />
       {:else if currentView === 'settings'}
         <SettingsView currentUser={currentUser} />
       {:else if currentView === 'admin'}

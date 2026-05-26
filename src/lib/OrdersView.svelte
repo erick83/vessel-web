@@ -1,7 +1,82 @@
 <script lang="ts">
+  import type { User } from '../models/user';
+  import { onMount } from 'svelte';
+
+  interface OrdersProps {
+    currentUser?: User | null;
+    activeTenantId?: string;
+  }
+
+  let { currentUser = null, activeTenantId = "" }: OrdersProps = $props();
+
+  // Fallback to localStorage if currentUser is not passed
+  let localUser: User | null = null;
+  const authData = localStorage.getItem("vessel_auth");
+  if (authData) {
+    try {
+      localUser = JSON.parse(authData).user;
+    } catch (e) {}
+  }
+
+  const user = $derived(currentUser || localUser);
+
+  const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1';
+
+  function getHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const auth = localStorage.getItem("vessel_auth");
+    if (auth) {
+      try {
+        const data = JSON.parse(auth);
+        headers["Authorization"] = `Bearer ${data.token}`;
+      } catch (e) {}
+    }
+    return headers;
+  }
+
+  async function apiCall(path: string, options: RequestInit = {}): Promise<any> {
+    const mergedHeaders = new Headers(getHeaders());
+    if (options.headers) {
+      new Headers(options.headers).forEach((value, key) => {
+        mergedHeaders.set(key, value);
+      });
+    }
+
+    let url = `${API_BASE}${path}`;
+
+    if (user?.role === "system_admin" && activeTenantId) {
+      try {
+        const urlObj = new URL(url);
+        urlObj.searchParams.set("tenant_id", activeTenantId);
+        url = urlObj.toString();
+      } catch (e) {
+        const separator = url.includes("?") ? "&" : "?";
+        url = `${url}${separator}tenant_id=${activeTenantId}`;
+      }
+    }
+
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers: mergedHeaders,
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(
+          body?.error?.message || `Request failed (${response.status})`
+        );
+      }
+      if (response.status === 204) return null;
+      return await response.json();
+    } catch (e) {
+      console.error(`API call to ${path} failed:`, e);
+      throw e;
+    }
+  }
+
   // Svelte 5 Runes for order state
   let selectedFilter = $state<string>('all'); // all, pending, paid
-  let selectedOrderId = $state<string>('ORD-8829');
+  let selectedOrderId = $state<string>('');
 
   interface OrderItem {
     name: string;
@@ -19,6 +94,8 @@
 
   interface Order {
     id: string;
+    realId: string;
+    customerId?: string;
     customer: string;
     shortCustomer: string;
     date: string;
@@ -29,94 +106,41 @@
     phone: string;
     items: OrderItem[];
     auditTrail: AuditTrailItem[];
+    subtotal?: number;
+    tax?: number;
   }
 
-  // Mock Orders Data
-  const orders: Order[] = [
-    { 
-      id: 'ORD-8829', 
-      customer: 'Mariana Villalobos', 
-      shortCustomer: 'Mariana V.',
-      date: 'Oct 12, 14:20', 
-      amount: 1240.00, 
-      method: 'Pago Móvil', 
-      methodIcon: 'account_balance_wallet',
-      status: 'paid',
-      phone: '+58 412 555 1234',
-      items: [
-        { name: 'Sony WH-1000XM5', qty: 1, price: 399.00, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDSTEioG0kg02NbOl3Auzj9wb8y_lh4W6VRams_uxUQuOL5upKYBk0mQ-kx8rEBYn000p2SPV3B1YU8mEBefYn_zOd2NUeHlX5SwfnrT19Bd4rhPo5c1X6YiA63l3Gote88wwhOIyJWKakD1s_2UviU8X8rLY-v_TVwfKdbm7AcwcGmapaCUvxqLJGaVxSa3hRIHeouU5X52ZRbMgIMOx4JIctgMuJ86GIf_zTA6LV0jAm1FZWqmSzXgDylCpujRWPEXjmvHJPTXRs' },
-        { name: 'Keychron Q1 Pro', qty: 2, price: 420.00, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCaWFkTj7lZK10ceW3sCZy-Z0iqV2NJkypvCcP1WbzdQ6NBYQFla2CcJ8u4h5hfo5JJKZ2-ArTjKkDNwwFYvujocLpHZy6tYncSUBcGRHQ8U7HOY6_XniOl35qvLBfpyJkP-jkyCVCEO6V-v39SGL2QF9vTt_fI_d5yEYhK22mCODOJtLfUA7ky_ZMPNPcv98WYDlsLOTtW3UT6QFJPCsG0cCyGYNqM_Ccuce05eHJzXE90nL-DCp3NEMqY2AIXcpYasVJw_V2GOPc' }
-      ],
-      auditTrail: [
-        { title: 'Payment Received', desc: 'Webhook confirm: txn_552199', time: '14:22:15 - Success', type: 'success' },
-        { title: 'Verification Pending', desc: 'Reference matching: V-4421', time: '14:20:45 - In progress', type: 'pending' },
-        { title: 'Checkout Initiated', desc: 'Agent: Alex_Workspace', time: '14:18:02 - Logged', type: 'neutral' }
-      ]
-    },
-    { 
-      id: 'ORD-8830', 
-      customer: 'Carlos Ruiz', 
-      shortCustomer: 'Carlos Ruiz',
-      date: 'Oct 12, 13:45', 
-      amount: 450.25, 
-      method: 'Binance', 
-      methodIcon: 'currency_bitcoin',
-      status: 'processing',
-      phone: '+58 424 555 4321',
-      items: [
-        { name: 'Ceramic Performance Brake Pads', qty: 1, price: 345.50, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBxdBFTykXCUBTWxhsETUlv64d4MVHl3pMRP-0QCdSa5bNFlZxW2TxHBfV-H8lw6RDIwvoNgyoeBH6iawpoylMxkr1ANTiJNc7IQwA73AP1nRjsRQzIXw_aMh7ubqtTb0T6OGMy3QgXsarMaPTkmFuaW7jlHg5IM4nyG5OsDReIOo7zNaQi1oC7FH7Vwqqkc8HTG-TOr908lExhWn79Fs3upb6Zk8LHDRn8EmxYnakT1QDJVxlE8CiWjPzP67S9fsl4D0ox_8-DgJc' },
-        { name: 'Platinum 5W-30 Motor Oil', qty: 1, price: 54.99, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAHTtuRLF9NysYRophjTDfEoBJBCMvgSWcKfqNIvpCeMIqY6nd8KN_syJz0Xe9RaAaeHImGsRuJA6Z6CtEdicOtfRJ9CyiIdD7382xLwm-Qj78o6Gr677XHuN8XAxFKbmzxSgKaK1w9VNuwbwpURXK5GoyUUVMc4xVp63JTHdfvrc8t4gfnekOdrnBxHFFVPA2_teENBkH1K28w48ddfD52jUJm8kfMa41c1rV96IycTIMRPhwZs1G37mSv3yHkrVpjmaEBCO4xgcw' }
-      ],
-      auditTrail: [
-        { title: 'Payment Processing', desc: 'Awaiting Binance webhook verification', time: '13:52:10 - Processing', type: 'pending' },
-        { title: 'Checkout Initiated', desc: 'Agent: Sarah_Workspace', time: '13:45:00 - Logged', type: 'neutral' }
-      ]
-    },
-    { 
-      id: 'ORD-8831', 
-      customer: 'Elena Gomez', 
-      shortCustomer: 'Elena G.',
-      date: 'Oct 12, 11:10', 
-      amount: 3100.00, 
-      method: 'Zelle', 
-      methodIcon: 'payments',
-      status: 'pending',
-      phone: '+1 305 555 9876',
-      items: [
-        { name: 'V8 High-Pressure Turbocharger', qty: 2, price: 1249.00, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCMppkKlF-YKgTEhfmDIYmW2B17LVYvYXtm3mYkjA64ShcfMk2if1bZm5GNoOKQ4iWzz-nNBd1Euu5tasdq9oOM4X9oaHPpqLVjaH3RnRAfNBp_4kqLWiSb7ek5EnPguZtWxWznADNemit-gSRowUQu6zfbJ7Wa1KjgID9_jvvX7wRkpaZ1LEV64gt_k14yJNVU5ZI5JxCIOFAnET-RQuR4yi5O3bOF5f_EmiZgM4_cihvj608AyRP1I6M3cip_8tQPyUTRO6C3Rw8' },
-        { name: 'Adaptive Matrix LED Headlight', qty: 1, price: 602.00, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuA2ONfh_bhx79KxS3zoq5403Ki980c3UVsNVSgbcL_YxgouZc1U0LPmV2p-qTn4gbfx4mwL6gDshaSHPBa2bM6_YXMlFspTw3Zyrs2UxJbEmXhIg9o832xudkDLx1D7Lh3Cu-dAl_8NvlP2XfG5EbivfTCzPZ022V96URhQopQ8LcQiM5flo3-YKie1gRzF_MCUyYbNCW4bCQcjvFESlyB3mNW5CEYmN7fjroN1ESJWOKTXpqaTWkEnNHGMuHjz9DX6Bc7R_ztikiY' }
-      ],
-      auditTrail: [
-        { title: 'Awaiting Bank Transfer', desc: 'Zelle transfer link sent to customer', time: '11:12:00 - Pending', type: 'pending' },
-        { title: 'Checkout Initiated', desc: 'Agent: Alex_Workspace', time: '11:10:00 - Logged', type: 'neutral' }
-      ]
-    },
-    { 
-      id: 'ORD-8832', 
-      customer: 'Store Pickup #4', 
-      shortCustomer: 'Store Pickup #4',
-      date: 'Oct 11, 16:30', 
-      amount: 120.00, 
-      method: 'Credit Card', 
-      methodIcon: 'credit_card',
-      status: 'cancelled',
-      phone: 'N/A',
-      items: [
-        { name: 'Platinum 5W-30 Motor Oil', qty: 2, price: 54.99, image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAHTtuRLF9NysYRophjTDfEoBJBCMvgSWcKfqNIvpCeMIqY6nd8KN_syJz0Xe9RaAaeHImGsRuJA6Z6CtEdicOtfRJ9CyiIdD7382xLwm-Qj78o6Gr677XHuN8XAxFKbmzxSgKaK1w9VNuwbwpURXK5GoyUUVMc4xVp63JTHdfvrc8t4gfnekOdrnBxHFFVPA2_teENBkH1K28w48ddfD52jUJm8kfMa41c1rV96IycTIMRPhwZs1G37mSv3yHkrVpjmaEBCO4xgcw' }
-      ],
-      auditTrail: [
-        { title: 'Order Cancelled', desc: 'Payment failed after 3 authorization retries', time: '16:35:10 - Cancelled', type: 'error' },
-        { title: 'Checkout Initiated', desc: 'Cashier Workspace 3', time: '16:30:00 - Logged', type: 'neutral' }
-      ]
-    }
-  ];
+  // Reactive state arrays and maps
+  let ordersList = $state<Order[]>([]);
+  let customersMap = $state<Record<string, { name: string; phone: string }>>({});
+  let transactionsMap = $state<Record<string, string>>({}); // orderId -> method name
 
-  // Active selected order reactive helper
-  let selectedOrder = $derived<Order | undefined>(orders.find(o => o.id === selectedOrderId));
+  let isLoading = $state<boolean>(false);
+  let isDetailsLoading = $state<boolean>(false);
+  let isAuditLoading = $state<boolean>(false);
 
-  // Filter logic
+  // Selected Order and details
+  let selectedOrderDetails = $state<{ items: OrderItem[] } | null>(null);
+  let selectedOrderAuditTrail = $state<AuditTrailItem[]>([]);
+
+  // Add Note state
+  let noteText = $state<string>('');
+  let isAddingNote = $state<boolean>(false);
+
+  // Derived active selected order
+  let selectedOrder = $derived.by<Order | undefined>(() => {
+    const brief = ordersList.find(o => o.id === selectedOrderId || o.realId === selectedOrderId);
+    if (!brief) return undefined;
+    return {
+      ...brief,
+      items: selectedOrderDetails?.items || [],
+      auditTrail: selectedOrderAuditTrail
+    };
+  });
+
+  // Filter logic applied to the dynamic ordersList state
   let filteredOrders = $derived<Order[]>(
-    orders.filter(o => {
+    ordersList.filter(o => {
       if (selectedFilter === 'all') return true;
       if (selectedFilter === 'pending') return o.status === 'pending' || o.status === 'processing';
       if (selectedFilter === 'paid') return o.status === 'paid';
@@ -124,12 +148,334 @@
     })
   );
 
+  const methodMap: Record<string, { label: string, icon: string }> = {
+    c2p: { label: 'Pago Móvil', icon: 'account_balance_wallet' },
+    binance: { label: 'Binance', icon: 'currency_bitcoin' },
+    zelle: { label: 'Zelle', icon: 'payments' },
+    credit_card: { label: 'Credit Card', icon: 'credit_card' },
+    transfer: { label: 'Bank Transfer', icon: 'account_balance' }
+  };
+
   /**
-   * Selects an order by its ID.
+   * Fetch all customers to populate map for local lookup
+   */
+  async function fetchCustomersMap(): Promise<void> {
+    try {
+      const res = await apiCall('/customers?limit=100');
+      if (res && res.data) {
+        const newMap: Record<string, { name: string; phone: string }> = {};
+        res.data.forEach((cust: any) => {
+          newMap[cust.id] = {
+            name: cust.full_name || 'Customer',
+            phone: cust.phone || 'N/A'
+          };
+        });
+        customersMap = newMap;
+      }
+    } catch (e) {
+      console.warn('Failed to fetch customers:', e);
+    }
+  }
+
+  /**
+   * Fallback: Fetch a single customer on the fly if missing in pre-fetched map
+   */
+  async function fetchSingleCustomer(customerId: string): Promise<{ name: string; phone: string } | null> {
+    try {
+      const cust = await apiCall(`/customers/${customerId}`);
+      if (cust) {
+        const info = {
+          name: cust.full_name || 'Customer',
+          phone: cust.phone || 'N/A'
+        };
+        customersMap = {
+          ...customersMap,
+          [customerId]: info
+        };
+        return info;
+      }
+    } catch (e) {
+      console.warn(`Failed to fetch individual customer ${customerId}:`, e);
+    }
+    return null;
+  }
+
+  /**
+   * Fetch recent transactions to map payment methods to orders
+   */
+  async function fetchTransactionsMap(): Promise<void> {
+    try {
+      const res = await apiCall('/payments/transactions?limit=100');
+      if (res && res.data) {
+        const newMap: Record<string, string> = {};
+        res.data.forEach((txn: any) => {
+          if (txn.order_id) {
+            newMap[txn.order_id] = txn.method || '';
+          }
+        });
+        transactionsMap = newMap;
+      }
+    } catch (e) {
+      console.warn('Failed to fetch transactions:', e);
+    }
+  }
+
+  /**
+   * Fetch all orders from backend
+   */
+  async function fetchOrders(): Promise<void> {
+    isLoading = true;
+    try {
+      const res = await apiCall('/orders?limit=100');
+      if (res && res.data) {
+        ordersList = res.data.map((o: any) => {
+          // Resolve customer name and phone
+          const custInfo = customersMap[o.customer_id] || { name: 'Customer', phone: 'N/A' };
+
+          // Map payment method only if status is paid or processing
+          let method = 'Pago Móvil';
+          let methodIcon = 'account_balance_wallet';
+
+          if (o.status === 'paid' || o.status === 'processing') {
+            const m = transactionsMap[o.id];
+            if (m && methodMap[m]) {
+              method = methodMap[m].label;
+              methodIcon = methodMap[m].icon;
+            }
+          } else {
+            method = '—';
+            methodIcon = 'help_outline';
+          }
+
+          // Format ISO CreatedAt timestamp to human readable: "Oct 12, 14:20"
+          let dateStr = 'N/A';
+          if (o.created_at) {
+            try {
+              const d = new Date(o.created_at);
+              const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+              dateStr = `${months[d.getMonth()]} ${d.getDate()}, ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+            } catch (e) {}
+          }
+
+          return {
+            id: o.order_number || o.id,
+            realId: o.id,
+            customerId: o.customer_id,
+            customer: custInfo.name,
+            shortCustomer: custInfo.name.split(' ')[0] + (custInfo.name.split(' ')[1] ? ' ' + custInfo.name.split(' ')[1][0] + '.' : ''),
+            date: dateStr,
+            amount: o.total || 0,
+            method,
+            methodIcon,
+            status: o.status || 'pending',
+            phone: custInfo.phone,
+            items: [],
+            auditTrail: []
+          };
+        });
+
+        // Fire off background resolution for any customers that returned 'Customer' (fallback)
+        ordersList.forEach(async (order) => {
+          if (order.customerId && (!customersMap[order.customerId] || customersMap[order.customerId].name === 'Customer')) {
+            const info = await fetchSingleCustomer(order.customerId);
+            if (info) {
+              order.customer = info.name;
+              order.shortCustomer = info.name.split(' ')[0] + (info.name.split(' ')[1] ? ' ' + info.name.split(' ')[1][0] + '.' : '');
+              order.phone = info.phone;
+            }
+          }
+        });
+      }
+    } catch (e) {
+      console.error('Failed to fetch orders:', e);
+      ordersList = [];
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  /**
+   * Fetch order item details
+   */
+  async function fetchOrderDetails(realId: string): Promise<void> {
+    isDetailsLoading = true;
+    try {
+      const res = await apiCall(`/orders/${realId}`);
+      if (res) {
+        selectedOrderDetails = {
+          items: (res.items || []).map((item: any) => ({
+            name: item.product_name || 'Product',
+            qty: item.quantity || 1,
+            price: item.unit_price || 0,
+            image: item.product_image || 'https://lh3.googleusercontent.com/aida-public/AB6AXuCDcVZDjz5981HmGg6HPWmS_nHxzMJkpGFa6tJhIJwrBVYhI6IQ50aeQndH-1WfhjW3rRlYtV_bKXdI22Ddh5LnLHvfzaj-LjsGqlZ4SI9E717PDuGyI4jRtYjtGjWSyaePmuiXsckmsredkDWyyBHkkJ_-fxehKEbfbtmaaDNaz-S1FWEubUE009ThBmWb3pp66hiY4oyID6hkFfHlN1iPOYacBwCyVTPicWGdYH-OA8DJwkr4cQ61jw907idE01rADuFuxItht_s'
+          }))
+        };
+      }
+    } catch (e) {
+      console.error(`Failed to fetch order details for ${realId}:`, e);
+      selectedOrderDetails = null;
+    } finally {
+      isDetailsLoading = false;
+    }
+  }
+
+  /**
+   * Fetch audit trail logs
+   */
+  async function fetchOrderAuditTrail(realId: string): Promise<void> {
+    isAuditLoading = true;
+    try {
+      const res = await apiCall(`/orders/${realId}/audit`);
+      if (res && Array.isArray(res)) {
+        selectedOrderAuditTrail = res.map((log: any) => {
+          let type: 'success' | 'pending' | 'neutral' | 'error' = 'neutral';
+          const ev = log.event_type || '';
+          if (ev === 'payment_received' || ev === 'confirmed') {
+            type = 'success';
+          } else if (ev === 'created' || ev === 'processing') {
+            type = 'pending';
+          } else if (ev === 'cancelled' || ev === 'payment_failed' || ev === 'error') {
+            type = 'error';
+          }
+
+          let timeStr = 'N/A';
+          if (log.created_at) {
+            try {
+              const d = new Date(log.created_at);
+              timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' - ' + d.toLocaleDateString();
+            } catch (e) {}
+          }
+
+          return {
+            title: log.title || 'Event Logged',
+            desc: log.description || '',
+            time: timeStr,
+            type
+          };
+        });
+      } else {
+        selectedOrderAuditTrail = [];
+      }
+    } catch (e) {
+      console.warn(`Failed to fetch audit log for order ${realId}:`, e);
+      selectedOrderAuditTrail = [];
+    } finally {
+      isAuditLoading = false;
+    }
+  }
+
+  /**
+   * Action handler: Selects an order and triggers details/audit fetching
    */
   function selectOrder(orderId: string): void {
     selectedOrderId = orderId;
+    const orderObj = ordersList.find(o => o.id === orderId || o.realId === orderId);
+    if (orderObj) {
+      fetchOrderDetails(orderObj.realId);
+      fetchOrderAuditTrail(orderObj.realId);
+    }
   }
+
+  /**
+   * Action handler: Adds a new note via POST request
+   */
+  async function handleAddNote(): Promise<void> {
+    const selected = ordersList.find(o => o.id === selectedOrderId || o.realId === selectedOrderId);
+    if (!selected || !noteText.trim()) return;
+
+    isAddingNote = true;
+    try {
+      await apiCall(`/orders/${selected.realId}/notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: noteText.trim() })
+      });
+      noteText = '';
+      // Reload audit trail immediately
+      await fetchOrderAuditTrail(selected.realId);
+    } catch (e) {
+      console.error('Failed to add note:', e);
+    } finally {
+      isAddingNote = false;
+    }
+  }
+
+  /**
+   * Handle incoming WebSocket message and auto-update order data in real time
+   */
+  function handleWebSocketEvent(wsMsg: any): void {
+    if (!wsMsg || !wsMsg.event) return;
+
+    switch (wsMsg.event) {
+      case "order:status_changed":
+        if (wsMsg.payload) {
+          const changedOrderId = wsMsg.payload.order_id;
+          const newStatus = wsMsg.payload.status;
+
+          // Update order status locally in place
+          ordersList = ordersList.map(o => 
+            o.realId === changedOrderId ? { ...o, status: newStatus } : o
+          );
+
+          // If the currently selected order is affected, refresh its details/audit logs
+          const selected = ordersList.find(o => o.id === selectedOrderId || o.realId === selectedOrderId);
+          if (selected && selected.realId === changedOrderId) {
+            fetchOrderDetails(selected.realId);
+            fetchOrderAuditTrail(selected.realId);
+          }
+        }
+        break;
+
+      case "payment:confirmed":
+        if (wsMsg.payload) {
+          const changedOrderId = wsMsg.payload.order_id;
+
+          // Refresh the transactions map and reload orders list to update payment methods/icons
+          fetchTransactionsMap().then(() => {
+            fetchOrders();
+          });
+
+          // Refresh details & audit log for currently selected order if affected
+          const selected = ordersList.find(o => o.id === selectedOrderId || o.realId === selectedOrderId);
+          if (selected && selected.realId === changedOrderId) {
+            fetchOrderDetails(selected.realId);
+            fetchOrderAuditTrail(selected.realId);
+          }
+        }
+        break;
+    }
+  }
+
+  // Reactive Effect: Reload configurations and orders when activeTenantId changes
+  $effect(() => {
+    const tenant = activeTenantId;
+    fetchCustomersMap().then(() => {
+      fetchTransactionsMap().then(() => {
+        fetchOrders().then(() => {
+          // Auto select first order if available
+          if (ordersList.length > 0) {
+            selectOrder(ordersList[0].id);
+          } else {
+            selectedOrderId = '';
+          }
+        });
+      });
+    });
+  });
+
+  // Lifecycle Mount
+  onMount(() => {
+    // Listen to global WebSocket custom event dispatched from App.svelte
+    const handleWs = (event: Event) => {
+      const customEvent = event as CustomEvent;
+      handleWebSocketEvent(customEvent.detail);
+    };
+
+    window.addEventListener("vessel-ws", handleWs);
+    return () => {
+      window.removeEventListener("vessel-ws", handleWs);
+    };
+  });
 </script>
 
 <div class="orders-view">
@@ -170,38 +516,62 @@
             </tr>
           </thead>
           <tbody>
-            {#each filteredOrders as order}
-              <tr 
-                class="order-row {selectedOrderId === order.id ? 'selected' : ''}" 
-                onclick={() => selectOrder(order.id)}
-              >
-                <td class="col-id font-data-mono">#{order.id}</td>
-                <td class="col-cust">{order.shortCustomer}</td>
-                <td class="col-date">{order.date}</td>
-                <td class="col-amt font-data-mono">${order.amount.toFixed(2)}</td>
-                <td class="col-method">
-                  <div class="method-box">
-                    <span class="material-symbols-outlined text-[16px]">{order.methodIcon}</span>
-                    <span>{order.method}</span>
+            {#if isLoading}
+              <tr>
+                <td colspan="7" class="text-center py-8">
+                  <div class="loading-box">
+                    <span class="material-symbols-outlined animate-spin text-[24px] text-secondary">sync</span>
+                    <p class="text-[12px] mt-1 text-on-surface-variant">Loading orders...</p>
                   </div>
                 </td>
-                <td class="col-status">
-                  <span class="status-chip {order.status}">
-                    <span class="status-dot"></span>
-                    {order.status}
-                  </span>
-                </td>
-                <td class="col-actions text-right">
-                  <button class="action-menu-btn"><span class="material-symbols-outlined">more_vert</span></button>
+              </tr>
+            {:else if filteredOrders.length === 0}
+              <tr>
+                <td colspan="7" class="text-center py-8">
+                  <div class="empty-box">
+                    <span class="material-symbols-outlined text-[32px] text-outline-variant">shopping_cart</span>
+                    <p class="text-[12px] mt-1 text-on-surface-variant">No orders found.</p>
+                  </div>
                 </td>
               </tr>
-            {/each}
+            {:else}
+              {#each filteredOrders as order}
+                <tr 
+                  class="order-row {selectedOrderId === order.id ? 'selected' : ''}" 
+                  onclick={() => selectOrder(order.id)}
+                >
+                  <td class="col-id font-data-mono">#{order.id}</td>
+                  <td class="col-cust">{order.shortCustomer}</td>
+                  <td class="col-date">{order.date}</td>
+                  <td class="col-amt font-data-mono">${order.amount.toFixed(2)}</td>
+                  <td class="col-method">
+                    <div class="method-box">
+                      {#if order.method !== '—'}
+                        <span class="material-symbols-outlined text-[16px]">{order.methodIcon}</span>
+                        <span>{order.method}</span>
+                      {:else}
+                        <span class="text-outline-variant">—</span>
+                      {/if}
+                    </div>
+                  </td>
+                  <td class="col-status">
+                    <span class="status-chip {order.status}">
+                      <span class="status-dot"></span>
+                      {order.status}
+                    </span>
+                  </td>
+                  <td class="col-actions text-right">
+                    <button class="action-menu-btn"><span class="material-symbols-outlined">more_vert</span></button>
+                  </td>
+                </tr>
+              {/each}
+            {/if}
           </tbody>
         </table>
       </div>
     </div>
   </section>
-
+ 
   <!-- RIGHT: Order Details Drawer -->
   {#if selectedOrder}
     <aside class="order-details-sidebar">
@@ -233,51 +603,93 @@
           <button class="btn-share"><span class="material-symbols-outlined text-[18px]">share</span></button>
         </div>
       </div>
-
+ 
       <!-- Items List -->
       <div class="items-card">
         <h4 class="section-title">
           <span class="material-symbols-outlined text-[18px]">shopping_bag</span>
           ORDER ITEMS
         </h4>
-        <div class="items-list custom-scrollbar">
-          {#each selectedOrder.items as item}
-            <div class="item-row">
-              <img src={item.image} alt={item.name} class="item-img" />
-              <div class="item-info">
-                <p class="item-name">{item.name}</p>
-                <p class="item-qty">Qty: {item.qty}</p>
+        {#if isDetailsLoading}
+          <div class="loading-box py-8 text-center">
+            <span class="material-symbols-outlined animate-spin text-[20px] text-secondary">sync</span>
+            <p class="text-[11px] text-on-surface-variant">Loading items...</p>
+          </div>
+        {:else}
+          <div class="items-list custom-scrollbar">
+            {#each selectedOrder.items as item}
+              <div class="item-row">
+                <img src={item.image} alt={item.name} class="item-img" />
+                <div class="item-info">
+                  <p class="item-name">{item.name}</p>
+                  <p class="item-qty">Qty: {item.qty}</p>
+                </div>
+                <span class="item-price font-data-mono">${item.price.toFixed(2)}</span>
               </div>
-              <span class="item-price font-data-mono">${item.price.toFixed(2)}</span>
+            {/each}
+          </div>
+          <div class="items-totals">
+            <div class="total-row subtotal">
+              <span>Subtotal</span>
+              <span class="font-data-mono">${(selectedOrder.subtotal ?? (selectedOrder.amount / 1.16)).toFixed(2)}</span>
             </div>
-          {/each}
-        </div>
-        <div class="items-totals">
-          <div class="total-row subtotal">
-            <span>Subtotal</span>
-            <span class="font-data-mono">${(selectedOrder.amount - 1.00).toFixed(2)}</span>
+            <div class="total-row tax">
+              <span>Tax (16%)</span>
+              <span class="font-data-mono">${(selectedOrder.tax ?? (selectedOrder.amount - (selectedOrder.amount / 1.16))).toFixed(2)}</span>
+            </div>
+            <div class="total-row grandtotal">
+              <span>Total</span>
+              <span class="font-data-mono text-secondary">${selectedOrder.amount.toFixed(2)}</span>
+            </div>
           </div>
-          <div class="total-row grandtotal">
-            <span>Total</span>
-            <span class="font-data-mono text-secondary">${selectedOrder.amount.toFixed(2)}</span>
-          </div>
-        </div>
+        {/if}
       </div>
-
-      <!-- Audit trail -->
+ 
+      <!-- Audit card -->
       <div class="audit-card">
         <h4 class="section-title">
           <span class="material-symbols-outlined text-[18px]">terminal</span>
           PAYMENT AUDIT TRAIL
         </h4>
-        <div class="audit-timeline">
-          {#each selectedOrder.auditTrail as audit}
-            <div class="audit-item {audit.type}-dot">
-              <p class="audit-title">{audit.title}</p>
-              <p class="audit-desc">{audit.desc}</p>
-              <span class="audit-time font-data-mono">{audit.time}</span>
-            </div>
-          {/each}
+        {#if isAuditLoading}
+          <div class="loading-box py-8 text-center">
+            <span class="material-symbols-outlined animate-spin text-[20px] text-secondary">sync</span>
+            <p class="text-[11px] text-on-surface-variant">Loading audit logs...</p>
+          </div>
+        {:else if selectedOrder.auditTrail.length === 0}
+          <p class="empty-audit-text">No audit logs found for this order.</p>
+        {:else}
+          <div class="audit-timeline">
+            {#each selectedOrder.auditTrail as audit}
+              <div class="audit-item {audit.type}-dot">
+                <p class="audit-title">{audit.title}</p>
+                <p class="audit-desc">{audit.desc}</p>
+                <span class="audit-time font-data-mono">{audit.time}</span>
+              </div>
+            {/each}
+          </div>
+        {/if}
+
+        <!-- Add Note Section -->
+        <div class="add-note-section">
+          <textarea 
+            bind:value={noteText}
+            placeholder="Add a new note to this order..."
+            class="note-textarea"
+            rows="2"
+            disabled={isAddingNote}
+          ></textarea>
+          <button 
+            class="btn btn-primary btn-sm mt-2 w-full" 
+            onclick={handleAddNote}
+            disabled={isAddingNote || !noteText.trim()}
+          >
+            {#if isAddingNote}
+              <span class="material-symbols-outlined animate-spin text-[16px]">sync</span> Saving...
+            {:else}
+              <span class="material-symbols-outlined text-[16px]">add_comment</span> Add Note
+            {/if}
+          </button>
         </div>
       </div>
     </aside>
@@ -723,5 +1135,87 @@
     color: var(--outline-variant);
     margin-top: 4px;
     display: block;
+  }
+
+  .add-note-section {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 16px;
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .note-textarea {
+    width: 100%;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    font-size: 12px;
+    font-family: inherit;
+    resize: none;
+    outline: none;
+    background-color: var(--vessel-light);
+    color: var(--on-surface);
+    transition: all 0.2s;
+  }
+
+  .note-textarea:focus {
+    border-color: var(--secondary);
+    background-color: white;
+    box-shadow: 0 0 0 2px rgba(0, 81, 213, 0.05);
+  }
+
+  .btn-sm {
+    padding: 6px 12px;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 700;
+  }
+
+  .mt-2 {
+    margin-top: 8px;
+  }
+
+  .loading-box, .empty-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 0;
+    color: var(--on-surface-variant);
+  }
+
+  .py-8 {
+    padding-top: 32px;
+    padding-bottom: 32px;
+  }
+
+  .text-center {
+    text-align: center;
+  }
+
+  .text-outline-variant {
+    color: var(--outline-variant);
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .animate-spin {
+    animation: spin 1s linear infinite;
+    display: inline-block;
+  }
+
+  .empty-audit-text {
+    font-size: 11px;
+    color: var(--on-surface-variant);
+    font-style: italic;
+    padding: 16px 0;
+    text-align: center;
   }
 </style>
