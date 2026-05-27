@@ -1,5 +1,80 @@
 <script lang="ts">
+  import type { User } from '../models/user';
+  import { onMount } from 'svelte';
+
+  interface AnalyticsProps {
+    currentUser?: User | null;
+    activeTenantId?: string;
+  }
+
+  let { currentUser = null, activeTenantId = "" }: AnalyticsProps = $props();
+
+  // Fallback to localStorage if currentUser is not passed
+  let localUser: User | null = null;
+  const authData = localStorage.getItem("vessel_auth");
+  if (authData) {
+    try {
+      localUser = JSON.parse(authData).user;
+    } catch (e) {}
+  }
+
+  const user = $derived(currentUser || localUser);
+  const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api/v1';
+
+  function getHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const auth = localStorage.getItem("vessel_auth");
+    if (auth) {
+      try {
+        const data = JSON.parse(auth);
+        headers["Authorization"] = `Bearer ${data.token}`;
+      } catch (e) {}
+    }
+    return headers;
+  }
+
+  async function apiCall(path: string, options: RequestInit = {}): Promise<any> {
+    const mergedHeaders = new Headers(getHeaders());
+    if (options.headers) {
+      new Headers(options.headers).forEach((value, key) => {
+        mergedHeaders.set(key, value);
+      });
+    }
+
+    let url = `${API_BASE}${path}`;
+
+    if (user?.role === "system_admin" && activeTenantId) {
+      try {
+        const urlObj = new URL(url);
+        urlObj.searchParams.set("tenant_id", activeTenantId);
+        url = urlObj.toString();
+      } catch (e) {
+        const separator = url.includes("?") ? "&" : "?";
+        url = `${url}${separator}tenant_id=${activeTenantId}`;
+      }
+    }
+
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers: mergedHeaders,
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(
+          body?.error?.message || `Request failed (${response.status})`
+        );
+      }
+      if (response.status === 204) return null;
+      return await response.json();
+    } catch (e) {
+      console.error(`API call to ${path} failed:`, e);
+      throw e;
+    }
+  }
+
   let selectedRange = $state<string>('Today');
+  const apiRange = $derived(selectedRange.toLowerCase() === 'today' ? 'today' : selectedRange.toLowerCase() === '7d' ? '7d' : '30d');
 
   interface KPI {
     title: string;
@@ -30,37 +105,226 @@
     color: string;
   }
 
-  // KPI Metrics
-  const kpis: KPI[] = [
-    { title: 'Total Sales', value: '$128,430.00', change: '+12.5%', isUp: true, icon: 'payments' },
-    { title: 'Conversion Rate', value: '24.8%', change: '+3.2%', isUp: true, icon: 'conversion_path' },
-    { title: 'Avg. Response Time', value: '1m 12s', change: '-0.8s', isUp: false, icon: 'timer' },
-    { title: 'Active Agents', value: '42 Online', change: 'Active: 12', isUp: null, icon: 'person_check' }
-  ];
+  interface ApiKpiCard {
+    label: string;
+    value: number;
+    formatted: string;
+    change_pct: number;
+    icon: string;
+  }
 
-  // Leaderboard data
-  const leaders: Leader[] = [
-    { name: 'Jane Doe', initial: 'JD', orders: 24, amount: '$4.2k', progress: 85, color: 'var(--action-green)' },
-    { name: 'Mark Smith', initial: 'MS', orders: 19, amount: '$3.1k', progress: 65, color: 'var(--secondary)' },
-    { name: 'Anita Lee', initial: 'AL', orders: 15, amount: '$2.8k', progress: 50, color: 'var(--secondary)' }
-  ];
+  interface ApiRevenueData {
+    labels: string[];
+    values: number[];
+  }
 
-  // Live activities
-  const activities: Activity[] = [
-    { time: '2 mins ago', type: 'success', text: 'Venta Cerrada! Order #8922 confirmed for $540.00 by Jane Doe.' },
-    { time: '5 mins ago', type: 'pending', text: 'New Order #8923 created for Pastilla Bosch. Pending payment.' },
-    { time: '12 mins ago', type: 'success', text: 'Payment link verified for customer Carlos Mendoza.' },
-    { time: '18 mins ago', type: 'info', text: 'Agent Anita Lee transferred chat thread #902 to Billing.' }
-  ];
+  interface ApiLeaderboardEntry {
+    agent_id: string;
+    agent_name: string;
+    agent_avatar?: string;
+    orders_count: number;
+    total_sales: number;
+    avg_response_sec: number;
+  }
 
-  // Round-Robin Capacity
-  const rrTeams: RRTeam[] = [
-    { name: 'Sales Team A', value: 90, color: 'var(--action-green)' },
-    { name: 'Support Hub', value: 65, color: 'var(--secondary)' },
-    { name: 'Premium Concierge', value: 40, color: 'var(--secondary)' },
-    { name: 'Outreach Team', value: 75, color: 'var(--secondary)' },
-    { name: 'Trials Desk', value: 20, color: 'var(--status-warning)' }
-  ];
+  interface ApiLiveActivity {
+    id: string;
+    event_type: string;
+    title: string;
+    description?: string;
+    agent_name?: string;
+    created_at: string;
+  }
+
+  interface ApiRrTeam {
+    team_name: string;
+    online_agents: number;
+    total_agents: number;
+    active_chats: number;
+    capacity_pct: number;
+  }
+
+  // Reactive states
+  let kpis = $state<KPI[]>([]);
+  let revenueData = $state<ApiRevenueData>({ labels: [], values: [] });
+  let leaders = $state<Leader[]>([]);
+  let activities = $state<Activity[]>([]);
+  let rawRrTeams = $state<ApiRrTeam[]>([]);
+  let isLoading = $state<boolean>(false);
+
+  // Derived states
+  let rrTeams = $derived<RRTeam[]>(
+    rawRrTeams.map(t => {
+      let color = 'var(--secondary)';
+      if (t.capacity_pct >= 80) color = 'var(--action-green)';
+      else if (t.capacity_pct < 30) color = 'var(--status-warning)';
+      return {
+        name: t.team_name,
+        value: t.capacity_pct,
+        color
+      };
+    })
+  );
+
+  let avgCapacity = $derived.by(() => {
+    if (rawRrTeams.length === 0) return '0%';
+    const sum = rawRrTeams.reduce((acc, t) => acc + t.capacity_pct, 0);
+    return `${Math.round(sum / rawRrTeams.length)}%`;
+  });
+
+  let totalOnlineAgents = $derived.by(() => {
+    if (rawRrTeams.length === 0) return '0 / 0';
+    const online = rawRrTeams.reduce((acc, t) => acc + t.online_agents, 0);
+    const total = rawRrTeams.reduce((acc, t) => acc + t.total_agents, 0);
+    return `${online} / ${total}`;
+  });
+
+  let totalActiveChats = $derived(rawRrTeams.reduce((acc, t) => acc + t.active_chats, 0));
+
+  // SVG Line Chart derived paths
+  let linePath = $derived.by(() => {
+    if (!revenueData.values || revenueData.values.length === 0) return '';
+    const maxVal = Math.max(...revenueData.values, 1);
+    const points = revenueData.values.map((v, i) => {
+      const x = (i / Math.max(revenueData.values.length - 1, 1)) * 100;
+      const y = 90 - (v / maxVal) * 70;
+      return `${x},${y}`;
+    });
+    return 'M ' + points.join(' L ');
+  });
+
+  let areaPath = $derived(linePath ? `${linePath} L 100,100 L 0,100 Z` : '');
+
+  let displayLabels = $derived.by(() => {
+    const lbls = revenueData.labels || [];
+    if (lbls.length <= 6) return lbls;
+    const result: string[] = [];
+    const step = (lbls.length - 1) / 5;
+    for (let i = 0; i < 6; i++) {
+      result.push(lbls[Math.round(i * step)]);
+    }
+    return result;
+  });
+
+  // Fetch functions
+  async function fetchKPIs() {
+    try {
+      const res = await apiCall(`/analytics/kpis?range=${apiRange}`);
+      if (Array.isArray(res)) {
+        kpis = res.map((card: ApiKpiCard) => {
+          let title = card.label;
+          let value = card.formatted;
+          let change = card.change_pct !== 0 ? `${card.change_pct > 0 ? '+' : ''}${card.change_pct}%` : '0%';
+          let isUp: boolean | null = card.change_pct > 0 ? true : (card.change_pct < 0 ? false : null);
+
+          let icon = 'analytics';
+          if (card.icon === 'shopping-cart') icon = 'shopping_cart';
+          else if (card.icon === 'dollar-sign') icon = 'payments';
+          else if (card.icon === 'message-circle') icon = 'chat';
+          else if (card.icon === 'clock') icon = 'timer';
+
+          return { title, value, change, isUp, icon };
+        });
+      }
+    } catch (e) {
+      console.error('Failed to fetch KPIs:', e);
+    }
+  }
+
+  async function fetchRevenue() {
+    try {
+      const rangeParam = apiRange === 'today' ? '7d' : apiRange;
+      const res = await apiCall(`/analytics/revenue?range=${rangeParam}&granularity=day`);
+      if (res && Array.isArray(res.labels) && Array.isArray(res.values)) {
+        revenueData = res;
+      }
+    } catch (e) {
+      console.error('Failed to fetch Revenue data:', e);
+    }
+  }
+
+  async function fetchLeaderboard() {
+    try {
+      const res = await apiCall(`/agents/leaderboard?range=${apiRange}`);
+      if (Array.isArray(res)) {
+        const maxSales = Math.max(...res.map((l: ApiLeaderboardEntry) => l.total_sales), 1);
+        leaders = res.map((l: ApiLeaderboardEntry, i: number) => {
+          const name = l.agent_name || 'Agent';
+          const initials = name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+          return {
+            name,
+            initial: initials,
+            orders: l.orders_count,
+            amount: `$${l.total_sales.toFixed(0)}`,
+            progress: Math.round((l.total_sales / maxSales) * 100),
+            color: i === 0 ? 'var(--action-green)' : 'var(--secondary)'
+          };
+        });
+      }
+    } catch (e) {
+      console.error('Failed to fetch Leaderboard:', e);
+    }
+  }
+
+  async function fetchActivity() {
+    try {
+      const res = await apiCall('/analytics/activity?limit=20');
+      if (Array.isArray(res)) {
+        activities = res.map((act: ApiLiveActivity) => {
+          let type = 'info';
+          const ev = act.event_type || '';
+          if (ev === 'payment_received' || ev === 'confirmed' || ev === 'paid') {
+            type = 'success';
+          } else if (ev === 'created' || ev === 'processing') {
+            type = 'pending';
+          } else if (ev === 'cancelled' || ev === 'payment_failed' || ev === 'error') {
+            type = 'error';
+          }
+
+          const time = act.created_at || 'N/A';
+          const text = `<strong>${act.title}</strong>${act.description ? `: ${act.description}` : ''} ${act.agent_name ? `by ${act.agent_name}` : ''}`;
+
+          return { time, type, text };
+        });
+      }
+    } catch (e) {
+      console.error('Failed to fetch activity:', e);
+    }
+  }
+
+  async function fetchRrCapacity() {
+    try {
+      const res = await apiCall('/analytics/rr-capacity');
+      if (Array.isArray(res)) {
+        rawRrTeams = res;
+      }
+    } catch (e) {
+      console.error('Failed to fetch RR capacity:', e);
+    }
+  }
+
+  async function loadAllData() {
+    isLoading = true;
+    try {
+      await Promise.all([
+        fetchKPIs(),
+        fetchRevenue(),
+        fetchLeaderboard(),
+        fetchActivity(),
+        fetchRrCapacity()
+      ]);
+    } catch (e) {
+      console.error('Failed to load dashboard data:', e);
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  $effect(() => {
+    const range = selectedRange;
+    const tenant = activeTenantId;
+    loadAllData();
+  });
 </script>
 
 <div class="analytics-view custom-scrollbar">
@@ -135,18 +399,20 @@
         </div>
         
         <svg class="svg-canvas" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <path 
-            d="M 0,80 C 10,70 15,75 25,70 C 35,65 40,40 50,45 C 60,50 65,60 75,55 C 85,30 90,20 100,30" 
-            fill="none" 
-            stroke="var(--secondary)" 
-            stroke-width="2" 
-            vector-effect="non-scaling-stroke"
-          ></path>
-          <path 
-            d="M 0,80 C 10,70 15,75 25,70 C 35,65 40,40 50,45 C 60,50 65,60 75,55 C 85,30 90,20 100,30 L 100,100 L 0,100 Z" 
-            fill="url(#chart-gradient)" 
-            opacity="0.1"
-          ></path>
+          {#if linePath}
+            <path 
+              d={linePath} 
+              fill="none" 
+              stroke="var(--secondary)" 
+              stroke-width="2" 
+              vector-effect="non-scaling-stroke"
+            ></path>
+            <path 
+              d={areaPath} 
+              fill="url(#chart-gradient)" 
+              opacity="0.1"
+            ></path>
+          {/if}
           <defs>
             <linearGradient id="chart-gradient" x1="0%" x2="0%" y1="0%" y2="100%">
               <stop offset="0%" stop-color="var(--secondary)" stop-opacity="1"></stop>
@@ -156,12 +422,9 @@
         </svg>
 
         <div class="chart-axis-labels">
-          <span>08:00</span>
-          <span>10:00</span>
-          <span>12:00</span>
-          <span>14:00</span>
-          <span>16:00</span>
-          <span>18:00</span>
+          {#each displayLabels as label}
+            <span>{label}</span>
+          {/each}
         </div>
       </div>
     </div>
@@ -176,7 +439,7 @@
               <div class="leader-avatar">{agent.initial}</div>
               <div>
                 <p class="leader-name">{agent.name}</p>
-                <p class="leader-desc">{agent.orders} Orders today</p>
+                <p class="leader-desc">{agent.orders} Orders ({selectedRange})</p>
               </div>
             </div>
             <div class="leader-stats">
@@ -243,15 +506,15 @@
       <div class="rr-metrics-footer">
         <div>
           <p class="rr-foot-lbl">Avg. Capacity</p>
-          <p class="rr-foot-val font-data-mono">82%</p>
+          <p class="rr-foot-val font-data-mono">{avgCapacity}</p>
         </div>
         <div>
-          <p class="rr-foot-lbl">Lead Wait Time</p>
-          <p class="rr-foot-val font-data-mono">42s</p>
+          <p class="rr-foot-lbl">Online Agents</p>
+          <p class="rr-foot-val font-data-mono">{totalOnlineAgents}</p>
         </div>
         <div>
-          <p class="rr-foot-lbl">Success Rate</p>
-          <p class="rr-foot-val font-data-mono">14.2%</p>
+          <p class="rr-foot-lbl">Active Chats</p>
+          <p class="rr-foot-val font-data-mono">{totalActiveChats}</p>
         </div>
       </div>
     </div>

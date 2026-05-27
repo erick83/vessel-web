@@ -1,560 +1,407 @@
-# Vessel CRM API — Agent Reference
+# API.md — Vessel CRM Backend (v1.0 MVP)
 
-API de Vessel CRM para que agentes de IA (y desarrolladores frontend) consuman los endpoints del backend sin friccion.
-
----
-
-## 1. Base URL
-
-```
-http://localhost:8080/api/v1
-```
-
-Health check: `GET http://localhost:8080/health` → `{"status":"ok","service":"vessel-api"}`
+API de referencia del backend Go. Documenta la implementacion actual: entidades, base de datos, endpoints REST, WebSockets, autenticacion multi-tenant y flujos de negocio.
 
 ---
 
-## 2. Autenticacion
+## 1. Stack Tecnologico
 
-### Login de Agente
+| Componente | Libreria |
+|-----------|---------|
+| Router HTTP | `gin` |
+| PostgreSQL | `pgx/v5` (pool) |
+| Redis | `go-redis/v9` |
+| Migraciones | `golang-migrate/v4` |
+| JWT | `golang-jwt/jwt/v5` |
+| WebSocket | `nhooyr.io/websocket` |
+| Validacion | `go-playground/validator` + gin binding |
+| Logging | `slog` (stdlib) |
+| Config | `viper` (.env) |
+| Crypto | `crypto/aes` + `crypto/cipher` (AES-256-GCM) |
 
-```bash
-curl -X POST http://localhost:8080/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"pedro@demo.com","password":"demo123"}'
+---
+
+## 2. Arquitectura Multi-Tenant
+
+### 2.1 Tenant ID
+- El `tenant_id` se extrae del JWT del usuario. **Nunca** se pasa en la URL para endpoints regulares.
+- Los `system_admin` pueden pasar `?tenant_id=<uuid>` en cualquier endpoint protegido para actuar en nombre de un tenant.
+- Los `platform_operator` tienen acceso denegado (403) a datos de tenant.
+
+### 2.2 Roles
+
+| Ambito | Rol | Descripcion |
+|--------|-----|-------------|
+| **Plataforma** | `system_admin` | Acceso total a toda la plataforma y todos los tenants |
+| **Plataforma** | `platform_operator` | Solo gestion de tenants/usuarios (no accede a datos de negocio) |
+| **Tenant** | `owner` | Dueño del tenant, acceso total a settings y datos |
+| **Tenant** | `tenant_admin` | Admin del tenant, puede configurar Meta/pasarelas (migracion 002) |
+| **Tenant** | `admin` | Admin operativo del tenant |
+| **Tenant** | `agent` | Agente de ventas, acceso a bandeja, catalogo, ordenes |
+
+### 2.3 Credenciales por Tenant (Encriptadas)
+- `tenant_meta_configs`: Config de WhatsApp/Meta (`waba_id`, `graph_api_token` se almacenan encriptados AES-256-GCM como BYTEA; `webhook_verify_token` y `phone_number_id` en texto plano para lookup).
+- `tenant_payment_gateway_configs`: Credenciales de pasarelas (`api_key`, `api_secret` encriptados BYTEA).
+
+---
+
+## 3. Esquema de Base de Datos
+
+### 3.1 Migraciones
+
+| Version | Archivo | Contenido |
+|---------|---------|-----------|
+| 000001 | `migrations/000001_init_schema.up.sql` | Schema base: tenants, users, customers, chat_threads, chat_messages, products, product_categories, orders, order_items, order_audit_log, payment_links, payment_transactions, erp_connections, erp_sync_logs, agent_assignments + extensiones pg_trgm y pgcrypto |
+| 000002 | `migrations/000002_tenant_configs.up.sql` | tenant_meta_configs, tenant_payment_gateway_configs, ALTER users_role_check para incluir `tenant_admin` |
+| 000003 | `migrations/000003_platform_admins.up.sql` | platform_admins table |
+| 000004 | `migrations/000004_add_customer_fields.up.sql` | ALTER customers: add document_id (VARCHAR), address (TEXT) |
+
+### 3.2 Tablas Principales
+
+#### Identity
+| Tabla | Campos clave |
+|-------|-------------|
+| `tenants` | id, business_name, plan (essentials/growth/pro), phone |
+| `users` | id, tenant_id, full_name, email, password_hash (bcrypt), role (owner/tenant_admin/admin/agent), avatar_url, is_online, max_capacity |
+| `customers` | id, tenant_id, full_name, phone, document_id (VARCHAR), address (TEXT), tags (TEXT[]), notes |
+| `platform_admins` | id, email, password_hash (bcrypt), full_name, role (system_admin/platform_operator) |
+
+#### Messaging
+| Tabla | Campos clave |
+|-------|-------------|
+| `chat_threads` | id, tenant_id, customer_id, assigned_to, status (active/pending/closed), priority (high/medium/low), last_message, unread_count |
+| `chat_messages` | id, tenant_id, thread_id, sender_type (customer/agent/system), sender_id, message_type (text/carousel/payment_link/interactive/image/template), body, payload (JSONB) |
+
+#### Catalog
+| Tabla | Campos clave |
+|-------|-------------|
+| `product_categories` | id, tenant_id, name, description |
+| `products` | id, tenant_id, category_id, name, sku, price, cost, stock, low_stock_threshold, image_url, is_active, erp_last_sync_at |
+
+#### Orders
+| Tabla | Campos clave |
+|-------|-------------|
+| `orders` | id, tenant_id, order_number (generado), customer_id, thread_id, created_by, status (pending/processing/paid/cancelled), subtotal, tax (16%), total, currency |
+| `order_items` | id, order_id, product_id, product_name, product_sku, quantity, unit_price, total_price |
+| `order_audit_log` | id, order_id, event_type, title, description, performed_by, metadata (JSONB) |
+
+#### Payments
+| Tabla | Campos clave |
+|-------|-------------|
+| `payment_links` | id, tenant_id, order_id, method (c2p/binance/transfer/zelle/credit_card), amount, external_ref (vsl_XXXX_timestamp), external_url, status (pending/sent/paid/expired/failed), expires_at |
+| `payment_transactions` | id, payment_link_id, tenant_id, order_id, gateway, gateway_txn_id, method, amount, status (pending/confirmed/failed/refunded), raw_webhook (JSONB), confirmed_at |
+
+#### Settings
+| Tabla | Campos clave |
+|-------|-------------|
+| `erp_connections` | id, tenant_id (UNIQUE), erp_type (saint/profit/custom_sql), api_key, server_ip, server_port, sync_frequency, sync_inventory/prices/customers/sales (bool), is_connected |
+| `erp_sync_logs` | id, tenant_id, erp_connection_id, event_type, status, title, records_affected |
+| `agent_assignments` | id, tenant_id, user_id, thread_id (UNIQUE), assignment_method (round_robin/manual/transfer), released_at |
+| `tenant_meta_configs` | id, tenant_id (UNIQUE), waba_id (BYTEA encriptado), phone_number_id, graph_api_token (BYTEA encriptado), webhook_verify_token |
+| `tenant_payment_gateway_configs` | id, tenant_id, gateway (ramblay/pagoflash/binance), api_url, api_key (BYTEA encriptado), api_secret (BYTEA encriptado) |
+
+---
+
+## 4. Autenticacion
+
+### 4.1 Login de Agente/Usuario de Tenant
+```
+POST /api/v1/auth/login
+Content-Type: application/json
+
+Request:  { "email": "agent@demo.com", "password": "demo123" }
+Response: { "token": "eyJ...", "refresh_token": "eyJ...", "user": { "id": "...", "full_name": "...", "email": "...", "role": "agent", "tenant_id": "...", "avatar_url": "...", "is_online": false, "max_capacity": 10 } }
 ```
 
-Respuesta:
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIs...",
-  "refresh_token": "eyJhbGciOiJIUzI1NiIs...",
-  "user": {
-    "id": "550e8400-e29b-41d4-a716-446655440003",
-    "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
-    "full_name": "Pedro Ramirez",
-    "email": "pedro@demo.com",
-    "role": "agent",
-    "avatar_url": null,
-    "is_online": false,
-    "max_capacity": 10
-  }
-}
+### 4.2 Refresh de Token de Agente
+```
+POST /api/v1/auth/refresh
+Request:  { "refresh_token": "eyJ..." }
+Response: { "token": "eyJ...", "refresh_token": "eyJ..." }
 ```
 
-### Refresh Token
-
-```bash
-curl -X POST http://localhost:8080/api/v1/auth/refresh \
-  -H "Content-Type: application/json" \
-  -d '{"refresh_token":"eyJhbGciOi..."}'
+### 4.3 Login de Platform Admin
+```
+POST /api/v1/admin/login
+Request:  { "email": "admin@vesselcrm.com", "password": "changeme123" }
+Response: { "token": "eyJ...", "refresh_token": "eyJ...", "admin": { "id": "...", "email": "...", "full_name": "...", "role": "system_admin" } }
 ```
 
-### Header para requests autenticados
+### 4.4 Refresh de Platform Admin
+```
+POST /api/v1/admin/refresh
+Request:  { "refresh_token": "eyJ..." }
+Response: { "token": "eyJ...", "refresh_token": "eyJ..." }
+```
 
+### 4.5 Uso del Token
+Todos los endpoints protegidos requieren header:
 ```
 Authorization: Bearer <token>
 ```
 
-### Login de Superadmin (gestion de plataforma)
+---
 
-```bash
-curl -X POST http://localhost:8080/api/v1/admin/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@vesselcrm.com","password":"changeme123"}'
-```
+## 5. Endpoints REST
 
-El superadmin `system_admin` puede pasar `?tenant_id=<uuid>` en cualquier endpoint para actuar como ese tenant. El `platform_operator` solo gestiona tenants/usuarios, no accede a datos de negocio.
+**Convenciones:**
+- Base path: `/api/v1`
+- Paginacion: `{ "data": [...], "meta": { "page": int, "limit": int, "total": int } }`
+- Errores: `{ "error": { "code": "STRING", "message": "..." } }`
+- IDs: UUID v4
+- Timestamps: ISO 8601
+
+### 5.1 Identity — Agents
+
+| Method | Path | Auth | Query Params | Descripcion |
+|--------|------|------|-------------|-------------|
+| `GET` | `/agents` | Agent JWT | `?page=1&limit=20&status=online\|offline` | Lista agentes del tenant (paginated) |
+| `GET` | `/agents/:id` | Agent JWT | — | Perfil de un agente |
+| `PUT` | `/agents/:id/status` | Agent JWT | — | `{ "is_online": true }` — toggle online/offline |
+| `GET` | `/agents/leaderboard` | Agent JWT | `?range=today\|7d\|30d` | Ranking de ventas por agente |
+| `GET` | `/agents/capacity` | Agent JWT | — | Capacidad del equipo (chats actuales vs max) |
+
+### 5.2 Customers
+
+| Method | Path | Auth | Query/Body | Descripcion |
+|--------|------|------|-----------|-------------|
+| `GET` | `/customers` | Agent JWT | `?page=1&limit=20&search=nombre%20o%20telefono` | Lista customers del tenant (busqueda por nombre/telefono) |
+| `GET` | `/customers/:id` | Agent JWT | — | Detalle del customer (incluye document_id, address) |
+| `PUT` | `/customers/:id` | Agent JWT | `{ "full_name": "...", "phone": "...", "document_id": "V-12345678", "address": "...", "tags": [...], "notes": "..." }` (parcial) | Actualizar datos del customer |
+
+### 5.3 Messaging — Threads & Messages
+
+| Method | Path | Auth | Query/Body | Descripcion |
+|--------|------|------|-----------|-------------|
+| `GET` | `/threads` | Agent JWT | `?page=1&limit=20&status=active\|pending\|closed` | Bandeja de chats |
+| `GET` | `/threads/:id` | Agent JWT | — | Detalle del hilo (con customer, assigned_agent, messages) |
+| `PUT` | `/threads/:id/assign` | Agent JWT | `{ "agent_id": "uuid", "method": "round_robin\|manual\|transfer" }` | Asignar agente. Si method=round_robin, auto-selecciona. Emite WS `thread:assigned` |
+| `PUT` | `/threads/:id/status` | Agent JWT | `{ "status": "active\|pending\|closed" }` | Cambiar estado |
+| `PUT` | `/threads/:id/priority` | Agent JWT | `{ "priority": "high\|medium\|low" }` | Cambiar prioridad |
+| `GET` | `/threads/:id/messages` | Agent JWT | `?before=2026-05-24T00:00:00Z&limit=50` | Historial (cursor-based, newest-first) |
+| `POST` | `/threads/:id/messages` | Agent JWT | `{ "body": "Hola!" }` | Enviar texto. Emite WS `message:new` |
+| `POST` | `/threads/:id/messages/carousel` | Agent JWT | `{ "product_ids": ["uuid1", "uuid2"] }` (1-10) | Enviar carrusel de productos. Emite WS `message:new` |
+| `POST` | `/threads/:id/messages/payment-link` | Agent JWT | `{ "amount": 150.00, "ref": "ORD-123" }` | Enviar link de pago. Emite WS `message:new` |
+
+### 5.4 Catalog — Products
+
+| Method | Path | Auth | Query/Body | Descripcion |
+|--------|------|------|-----------|-------------|
+| `GET` | `/catalog/products` | Agent JWT | `?page=1&limit=20&search=term&category_id=uuid&low_stock_only=true` | Lista productos |
+| `GET` | `/catalog/products/:id` | Agent JWT | — | Detalle del producto |
+| `POST` | `/catalog/products` | Agent JWT | `{ "name": "...", "sku": "...", "price": 99.99, "stock": 50, "category_id": "uuid", "image_url": "...", "description": "..." }` | Crear producto |
+| `PUT` | `/catalog/products/:id` | Agent JWT | `{ "name": "...", "price": 89.99, ... }` (parcial) | Actualizar producto |
+| `DELETE` | `/catalog/products/:id` | Agent JWT | — | Soft-delete (is_active=false), 204 |
+| `POST` | `/catalog/import` | Agent JWT | — | **Stub** — retorna `{ "imported": 0, "errors": [] }` |
+| `GET` | `/catalog/categories` | Agent JWT | — | Lista categorias del tenant |
+| `GET` | `/catalog/stats` | Agent JWT | — | `{ total_products, active_products, low_stock_products, out_of_stock, total_categories }` |
+| `GET` | `/catalog/products/:id/activity` | Agent JWT | `?limit=20` | Timeline de actividad del producto |
+
+### 5.5 Orders
+
+| Method | Path | Auth | Body | Descripcion |
+|--------|------|------|------|-------------|
+| `GET` | `/orders` | Agent JWT | `?page=1&limit=20&status=all\|pending\|paid&search=ORD-` | Lista ordenes |
+| `GET` | `/orders/:id` | Agent JWT | — | Detalle con items |
+| `POST` | `/orders` | Agent JWT | `{ "customer_id": "uuid", "thread_id": "uuid", "items": [{ "product_id": "uuid", "qty": 2 }], "notes": "..." }` | Crear orden. Genera order_number (ORD-YYYYMMDD-XXXX), calcula subtotal+tax(16%)+total. Crea audit log. |
+| `PUT` | `/orders/:id/status` | Agent JWT | `{ "status": "processing\|cancelled" }` | Cambiar estado. Emite WS `order:status_changed` |
+| `GET` | `/orders/:id/audit` | Agent JWT | — | Trail de auditoria |
+| `POST` | `/orders/:id/notes` | Agent JWT | `{ "note": "Cliente pide factura" }` | Agrega nota (crea audit log event_type=note_added) |
+
+### 5.6 Payments
+
+| Method | Path | Auth | Body | Descripcion |
+|--------|------|------|------|-------------|
+| `POST` | `/payments/links` | Agent JWT | `{ "order_id": "uuid", "method": "c2p\|binance\|transfer\|zelle\|credit_card", "amount": 150.00, "customer_phone": "+58412...", "bank_code": "0102" }` | Crea link de pago. Genera external_ref (`vsl_XXXX_timestamp`), URL (`https://pay.vesselcrm.com/{ref}`), expira en 24h |
+| `GET` | `/payments/links/:id` | Agent JWT | — | Estado del link |
+| `GET` | `/payments/transactions` | Agent JWT | `?page=1&limit=20&order_id=uuid&status=confirmed` | Lista transacciones |
+| `POST` | `/payments/simulate/webhook` | Agent JWT | `{ "txn_id": "txn_123", "method": "c2p", "amount": 150.00, "status": "confirmed\|failed" }` | Simula webhook de pago (dev/test). Crea PaymentTransaction con gateway="simulated" |
+
+### 5.7 Analytics
+
+| Method | Path | Auth | Query | Descripcion |
+|--------|------|------|-------|-------------|
+| `GET` | `/analytics/kpis` | Agent JWT | `?range=today\|7d\|30d` | KPI cards |
+| `GET` | `/analytics/revenue` | Agent JWT | `?range=7d\|30d&granularity=day` | `{ labels: [...], values: [...] }` |
+| `GET` | `/analytics/activity` | Agent JWT | `?limit=20` | Live activity feed |
+| `GET` | `/analytics/rr-capacity` | Agent JWT | — | RR team capacity |
+
+### 5.8 Settings — ERP
+
+| Method | Path | Auth | Query/Body | Descripcion |
+|--------|------|------|-----------|-------------|
+| `GET` | `/settings/erp` | Agent JWT | — | Config ERP del tenant |
+| `PUT` | `/settings/erp` | Agent JWT | `{ "erp_type": "saint", "server_ip": "...", "server_port": 8080, "api_key": "...", "sync_frequency": 5 }` (parcial) | Upsert config ERP |
+| `POST` | `/settings/erp/test` | Agent JWT | — | **Mock** — `{ "success": true, "message": "ok", "latency_ms": 45 }` |
+| `PUT` | `/settings/erp/pipelines` | Agent JWT | `{ "sync_inventory": true, "sync_prices": true, "sync_customers": false, "sync_sales": true }` (parcial) | Activar/desactivar pipelines |
+| `POST` | `/settings/erp/sync` | Agent JWT | — | **Mock** — `{ "success": true, "records_affected": 0 }` |
+| `GET` | `/settings/erp/logs` | Agent JWT | `?page=1&limit=30` | Historial de sync |
+| `GET` | `/settings/erp/health` | Agent JWT | — | `{ last_sync_at, pending_deltas, error_rate, uptime, zone }` |
+
+### 5.9 Settings — Tenant Admin (RequireRole: owner, tenant_admin)
+
+| Method | Path | Body | Descripcion |
+|--------|------|------|-------------|
+| `GET` | `/settings/meta` | — | Config WhatsApp/Meta (campos sensibles enmascarados) |
+| `PUT` | `/settings/meta` | `{ "waba_id": "...", "phone_number_id": "...", "graph_api_token": "...", "webhook_verify_token": "...", "is_active": true }` (parcial) | Actualizar config Meta. Tokens se encriptan automaticamente |
+| `GET` | `/settings/payment-gateway/:gateway` | — | Config de pasarela (gateway: ramblay/pagoflash/binance). API keys ocultas |
+| `PUT` | `/settings/payment-gateway/:gateway` | `{ "api_url": "...", "api_key": "...", "api_secret": "...", "is_active": true }` (parcial) | Actualizar config pasarela |
+
+### 5.10 Sync — ERP Delta (Header X-API-Key)
+
+| Method | Path | Auth | Body | Descripcion |
+|--------|------|------|------|-------------|
+| `POST` | `/sync/delta` | `X-API-Key` header | `{ "products": [{ "sku": "ABC-123", "stock": 42, "price": 99.99, "cost": 60.00 }] }` | Procesa delta del ERP. Busca tenant por API key, actualiza stock/precio/costo por SKU |
+
+### 5.11 Platform Admin (Admin JWT + RequirePlatformRole)
+
+| Method | Path | Body/Query | Descripcion |
+|--------|------|-----------|-------------|
+| `GET` | `/admin/stats` | — | `{ total_tenants, active_tenants, total_users, total_orders, total_revenue, active_chats_24h }` |
+| `GET` | `/admin/tenants` | `?page=1&limit=20&plan=growth&search=term` | Lista tenants |
+| `POST` | `/admin/tenants` | `{ "business_name": "...", "plan": "essentials\|growth\|pro", "phone": "..." }` | Crear tenant |
+| `GET` | `/admin/tenants/:id` | — | Detalle del tenant |
+| `PUT` | `/admin/tenants/:id` | `{ "business_name": "...", "plan": "pro" }` (parcial) | Actualizar tenant |
+| `GET` | `/admin/tenants/:id/users` | — | Lista usuarios del tenant |
+| `POST` | `/admin/tenants/:id/users` | `{ "full_name": "...", "email": "...", "password": "...", "role": "owner\|admin\|agent\|tenant_admin" }` | Crear usuario en tenant |
+
+### 5.12 Webhooks (Publicos)
+
+| Method | Path | Descripcion | Notas |
+|--------|------|-------------|-------|
+| `GET` | `/webhooks/meta` | Verificacion Meta (hub.mode=subscribe) | Valida `hub.verify_token` contra `tenant_meta_configs.webhook_verify_token`. Retorna `hub.challenge` |
+| `POST` | `/webhooks/meta` | Webhook de mensajes WhatsApp | Parsea mensajes entrantes, resuelve tenant via `phone_number_id`, llama `HandleIncomingMessage` |
+| `POST` | `/webhooks/payment/:gateway` | Webhook de pasarela de pago | **Stub** — solo verifica status="success" y retorna 200. Gateway: ramblay/pagoflash/binance |
+
+### 5.13 Health
+
+| Method | Path | Response |
+|--------|------|----------|
+| `GET` | `/health` | `{ "status": "ok", "service": "vessel-api" }` |
 
 ---
 
-## 3. Endpoints del Agente
+## 6. WebSocket
 
-### 3.1 Agentes
+**Conexion:** `ws://host:port/ws?token=<jwt>`
+- El token se valida via `auth.ValidateToken()` (JWT de agente o admin).
+- El hub registra al agente y transmite eventos a agentes y tenants.
 
-**Listar agentes del tenant:**
-```bash
-curl http://localhost:8080/api/v1/agents \
-  -H "Authorization: Bearer $TOKEN"
-# ?page=1&limit=20&status=online|offline
-```
+### 6.1 Eventos Emitidos
 
-**Perfil de un agente:**
-```bash
-curl http://localhost:8080/api/v1/agents/$AGENT_ID \
-  -H "Authorization: Bearer $TOKEN"
-```
+| Evento | Payload | Trigger |
+|--------|---------|---------|
+| `thread:new` | `ChatThread` | Nuevo chat entrante por WhatsApp |
+| `message:new` | `ChatMessage` | Nuevo mensaje en hilo activo |
+| `thread:assigned` | `{ "thread_id": "uuid", "agent_id": "uuid" }` | Asignacion de agente a hilo |
+| `order:status_changed` | `{ "order_id": "uuid", "status": "paid" }` | Cambio de estado de orden |
+| `payment:confirmed` | `{ "order_id": "uuid", "amount": 150.00, "txn_id": "..." }` | Webhook de pago confirmado |
+| `agent:status` | `{ "agent_id": "uuid", "is_online": true }` | Agente cambia online/offline |
+| `erp:sync_complete` | `{ "records_affected": 10, "status": "success" }` | Sincronizacion ERP finalizada |
+| `stock:updated` | `{ "product_id": "uuid", "new_stock": 35 }` | Stock actualizado |
 
-**Cambiar status online/offline:**
-```bash
-curl -X PUT http://localhost:8080/api/v1/agents/$AGENT_ID/status \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"is_online":true}'
-```
-
-**Leaderboard de ventas:**
-```bash
-curl http://localhost:8080/api/v1/agents/leaderboard?range=today \
-  -H "Authorization: Bearer $TOKEN"
-# range: today, 7d, 30d
-```
-
-**Capacidad del equipo Round-Robin:**
-```bash
-curl http://localhost:8080/api/v1/agents/capacity \
-  -H "Authorization: Bearer $TOKEN"
-```
+### 6.2 Metodos del Hub (Go)
+- `SendToAgent(agentID, eventType, payload)` — envia a un agente especifico
+- `SendToTenant(tenantID, eventType, payload)` — envia a todos los agentes de un tenant
 
 ---
 
-### 3.2 Hilos (Chat Threads)
+## 7. Flujos de Negocio
 
-**Bandeja de chats:**
-```bash
-curl "http://localhost:8080/api/v1/threads?status=active&page=1&limit=20" \
-  -H "Authorization: Bearer $TOKEN"
-# status: active, pending, closed (omitir para todos)
+### 7.1 Chat → Orden → Pago
+
+```
+1. POST /webhooks/meta              ← Cliente escribe por WhatsApp (Meta Cloud API)
+2. Server: crea/actualiza chat_thread + chat_message (sender_type=customer)
+3. Server: auto-asigna agente via Round-Robin
+4. WS → agent: event "thread:new"   ← Aparece en bandeja
+5. GET  /catalog/products?search=   ← Agente busca producto
+6. POST /threads/:id/messages/carousel  ← Agente envia carrusel
+7. Agent: crea orden desde frontend
+8. POST /orders                     ← Agente crea orden con items
+9. POST /payments/links             ← Agente genera link de pago
+10. POST /threads/:id/messages/payment-link  ← Agente envia link al chat
+11. WS → agent: event "message:new" ← Link aparece en tiempo real
+12. POST /webhooks/payment/ramblay  ← Pasarela confirma pago (stub)
+13. Server: crea payment_transaction (confirmed)
+14. Server: order.status = 'paid', order_audit_log, chat_message tipo 'system'
+15. Server: product.stock -= quantity
+16. WS → agent: event "payment:confirmed"  ← Alerta verde
+17. WS → agent: event "order:status_changed"
 ```
 
-**Detalle del hilo (con customer y mensajes):**
-```bash
-curl http://localhost:8080/api/v1/threads/$THREAD_ID \
-  -H "Authorization: Bearer $TOKEN"
+### 7.2 Sincronizacion ERP (Delta)
+
+```
+1. Windows Daemon (Go/C#) consulta SQL Server local (Saint/Profit)
+2. Daemon calcula deltas: productos con stock/precio modificado
+3. POST /api/v1/sync/delta (header X-API-Key: erp_api_key del tenant)
+   Body: { "products": [{ "sku": "ABC-123", "stock": 42, "price": 99.99, "cost": 60.00 }] }
+4. Server valida api_key → identifica tenant_id
+5. Server actualiza products.stock, products.price, products.cost, products.erp_last_sync_at
+6. Server inserta erp_sync_log (event_type: 'inventory_sync')
+7. Server actualiza erp_connections.last_sync_at, last_sync_status
+8. WS → agent: event "stock:updated" (para items con stock cambiado)
 ```
 
-**Asignar agente a hilo:**
-```bash
-curl -X PUT http://localhost:8080/api/v1/threads/$THREAD_ID/assign \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"agent_id":"550e8400-...","method":"manual"}'
-# method: round_robin (auto-selecciona), manual, transfer
-```
+### 7.3 Seed de Datos Demo (cmd/server/seed.go)
 
-**Cambiar estado del hilo:**
-```bash
-curl -X PUT http://localhost:8080/api/v1/threads/$THREAD_ID/status \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"status":"closed"}'
-# status: active, pending, closed
-```
+Al iniciar el servidor, si las tablas estan vacias, se inserta automaticamente:
 
-**Cambiar prioridad:**
-```bash
-curl -X PUT http://localhost:8080/api/v1/threads/$THREAD_ID/priority \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"priority":"high"}'
-# priority: high, medium, low
-```
+| Entidad | Cantidad | Datos |
+|---------|----------|-------|
+| Tenant | 1 | "Vessel Demo" plan=growth, ID fijo |
+| Users/Agents | 3 | carlos@demo.com (owner), maria@demo.com (admin), pedro@demo.com (agent). Todos password: demo123 |
+| Customers | 2 | Pedro Ramirez (584141234567, V-12345678, Av. Principal, Caracas), Ana Martinez (584241234568, V-87654321, Calle 5, Maracaibo) |
+| Categories | 2 | "Frenos", "Lubricantes" |
+| Products | 4 | Pastillas de Freno, Discos de Freno, Aceite 10W-40, Liquido de Frenos |
+| Meta Config | 1 | phone_number_id=123456789, waba_id y tokens encriptados |
+| Payment Gateways | 3 | Ramblay, PagoFlash, Binance Pay (todos inactivos) |
+| ERP Connection | 1 | saint, 192.168.1.10:8080, sync cada 5 min |
 
 ---
 
-### 3.3 Mensajes
+## 8. Configuracion (.env)
 
-**Historial de mensajes (cursor-based, newest-first):**
-```bash
-curl "http://localhost:8080/api/v1/threads/$THREAD_ID/messages?limit=50" \
-  -H "Authorization: Bearer $TOKEN"
-# ?before=2026-05-24T00:00:00Z para paginar hacia atras
-```
-
-**Enviar mensaje de texto:**
-```bash
-curl -X POST http://localhost:8080/api/v1/threads/$THREAD_ID/messages \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"body":"Hola! Como puedo ayudarte?"}'
-```
-
-**Enviar carrusel de productos (1-10 productos):**
-```bash
-curl -X POST http://localhost:8080/api/v1/threads/$THREAD_ID/messages/carousel \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"product_ids":["uuid-prod-1","uuid-prod-2","uuid-prod-3"]}'
-```
-
-**Enviar link de pago:**
-```bash
-curl -X POST http://localhost:8080/api/v1/threads/$THREAD_ID/messages/payment-link \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"amount":150.00,"ref":"ORD-8829"}'
-```
+| Variable | Descripcion | Ejemplo |
+|----------|-------------|---------|
+| `DATABASE_URL` | PostgreSQL URL (pgx format) | `postgresql://user:pass@host:5432/db?sslmode=require` |
+| `REDIS_URL` | Redis URL | `rediss://user:pass@host:6379` |
+| `JWT_SECRET` | Secreto para firmar tokens | 32+ chars |
+| `JWT_REFRESH_SECRET` | Secreto para refresh tokens | 32+ chars |
+| `ENCRYPTION_KEY` | Clave AES-256 (32 bytes / 64 hex chars) | `a1b2c3d4e5f6...` |
+| `SERVER_HOST` | Host de escucha | `0.0.0.0` |
+| `SERVER_PORT` | Puerto | `8080` |
+| `CORS_ALLOWED_ORIGINS` | Origenes CORS | `http://localhost:5173` |
+| `SEED_SUPERADMIN_EMAIL` | Email del superadmin a crear | `admin@vesselcrm.com` |
+| `SEED_SUPERADMIN_PASSWORD` | Password del superadmin | `changeme123` |
+| `SEED_DEMO_ENABLED` | Habilitar seed de datos demo | `true` |
 
 ---
 
-### 3.4 Catalogo de Productos
+## 9. Estructura del Proyecto
 
-**Listar productos:**
-```bash
-curl "http://localhost:8080/api/v1/catalog/products?search=pastillas&page=1&limit=20" \
-  -H "Authorization: Bearer $TOKEN"
-# ?search=term&category_id=uuid&low_stock_only=true
 ```
-
-**Detalle de producto:**
-```bash
-curl http://localhost:8080/api/v1/catalog/products/$PRODUCT_ID \
-  -H "Authorization: Bearer $TOKEN"
+vessel-api/
+├── cmd/server/
+│   ├── main.go              # Entry point, DI, rutas, migraciones
+│   └── seed.go              # Seed idempotente de datos demo
+├── internal/
+│   ├── auth/                # JWT, middleware agent/admin, bcrypt
+│   ├── config/              # Viper config (.env)
+│   ├── crypto/              # AES-256-GCM encrypt/decrypt
+│   ├── handler/             # HTTP handlers (auth, agent, customer, thread, message, product, order, payment, analytics, settings, webhook, sync, admin)
+│   ├── model/               # Structs de dominio (tenant, user, chat, product, order, payment, erp, analytics, platform_admin, tenant_config)
+│   ├── redis/               # Cliente Redis
+│   ├── repository/          # SQL queries (pgx)
+│   ├── service/             # Logica de negocio
+│   └── ws/                  # WebSocket hub
+├── migrations/              # SQL (golang-migrate)
+│   ├── 000001_init_schema.up.sql
+│   ├── 000002_tenant_configs.up.sql
+│   └── 000003_platform_admins.up.sql
+├── .env                     # Configuracion real (gitignored)
+├── .env.example             # Template
+├── go.mod
+└── go.sum
 ```
-
-**Crear producto:**
-```bash
-curl -X POST http://localhost:8080/api/v1/catalog/products \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Pastillas de Freno","sku":"BRK-001","price":45.99,"stock":100,"category_id":"uuid-cat"}'
-```
-
-**Actualizar producto (parcial):**
-```bash
-curl -X PUT http://localhost:8080/api/v1/catalog/products/$PRODUCT_ID \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"price":39.99,"stock":85}'
-```
-
-**Desactivar producto (soft-delete):**
-```bash
-curl -X DELETE http://localhost:8080/api/v1/catalog/products/$PRODUCT_ID \
-  -H "Authorization: Bearer $TOKEN"
-# → 204 No Content
-```
-
-**Categorias del tenant:**
-```bash
-curl http://localhost:8080/api/v1/catalog/categories \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-**Stats del catalogo:**
-```bash
-curl http://localhost:8080/api/v1/catalog/stats \
-  -H "Authorization: Bearer $TOKEN"
-# → {"total_products":45,"active_products":42,"low_stock_products":3,"out_of_stock":1,"total_categories":5}
-```
-
-**Actividad del producto:**
-```bash
-curl "http://localhost:8080/api/v1/catalog/products/$PRODUCT_ID/activity?limit=20" \
-  -H "Authorization: Bearer $TOKEN"
-```
-
----
-
-### 3.5 Ordenes
-
-**Listar ordenes:**
-```bash
-curl "http://localhost:8080/api/v1/orders?status=pending&page=1&limit=20" \
-  -H "Authorization: Bearer $TOKEN"
-# status: all, pending, paid (all = sin filtro)
-```
-
-**Detalle de orden (con items):**
-```bash
-curl http://localhost:8080/api/v1/orders/$ORDER_ID \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-**Crear orden:**
-```bash
-curl -X POST http://localhost:8080/api/v1/orders \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customer_id":"uuid-customer",
-    "thread_id":"uuid-thread",
-    "items":[{"product_id":"uuid-prod","qty":2}],
-    "notes":"Entrega express"
-  }'
-```
-El order_number se genera automaticamente como `ORD-YYYYMMDD-XXXX`. Tax = 16%.
-
-**Cambiar estado de orden:**
-```bash
-curl -X PUT http://localhost:8080/api/v1/orders/$ORDER_ID/status \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"status":"processing"}'
-# status: processing, cancelled
-```
-
-**Trail de auditoria:**
-```bash
-curl http://localhost:8080/api/v1/orders/$ORDER_ID/audit \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-**Agregar nota:**
-```bash
-curl -X POST http://localhost:8080/api/v1/orders/$ORDER_ID/notes \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"note":"Cliente pide factura fiscal"}'
-```
-
----
-
-### 3.6 Pagos
-
-**Crear link de pago:**
-```bash
-curl -X POST http://localhost:8080/api/v1/payments/links \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "order_id":"uuid-order",
-    "method":"c2p",
-    "amount":150.00,
-    "customer_phone":"+584120000001",
-    "bank_code":"0102"
-  }'
-# method: c2p, binance, transfer, zelle, credit_card
-```
-Genera `external_ref` (`vsl_XXXX_timestamp`) y `external_url` (`https://pay.vesselcrm.com/{ref}`). Expira en 24h.
-
-**Consultar estado de link:**
-```bash
-curl http://localhost:8080/api/v1/payments/links/$LINK_ID \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-**Listar transacciones:**
-```bash
-curl "http://localhost:8080/api/v1/payments/transactions?status=confirmed&page=1&limit=20" \
-  -H "Authorization: Bearer $TOKEN"
-# ?order_id=uuid&status=pending|confirmed|failed|refunded
-```
-
-**Simular webhook de pago (dev/test):**
-```bash
-curl -X POST http://localhost:8080/api/v1/payments/simulate/webhook \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"txn_id":"txn_123","method":"c2p","amount":150.00,"status":"confirmed"}'
-# status: confirmed, failed
-```
-
----
-
-### 3.7 Analytics
-
-```bash
-# KPI cards
-curl "http://localhost:8080/api/v1/analytics/kpis?range=today" \
-  -H "Authorization: Bearer $TOKEN"
-# range: today, 7d, 30d
-
-# Revenue chart
-curl "http://localhost:8080/api/v1/analytics/revenue?range=7d&granularity=day" \
-  -H "Authorization: Bearer $TOKEN"
-# range: 7d, 30d
-
-# Live activity feed
-curl "http://localhost:8080/api/v1/analytics/activity?limit=20" \
-  -H "Authorization: Bearer $TOKEN"
-
-# RR team capacity
-curl http://localhost:8080/api/v1/analytics/rr-capacity \
-  -H "Authorization: Bearer $TOKEN"
-```
-
----
-
-### 3.8 Settings (ERP)
-
-```bash
-# Ver config ERP
-curl http://localhost:8080/api/v1/settings/erp \
-  -H "Authorization: Bearer $TOKEN"
-
-# Configurar ERP
-curl -X PUT http://localhost:8080/api/v1/settings/erp \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"erp_type":"saint","server_ip":"192.168.1.10","server_port":8080,"api_key":"pk_xxx","sync_frequency":5}'
-
-# Probar conexion (mock)
-curl -X POST http://localhost:8080/api/v1/settings/erp/test \
-  -H "Authorization: Bearer $TOKEN"
-
-# Configurar pipelines de sync
-curl -X PUT http://localhost:8080/api/v1/settings/erp/pipelines \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"sync_inventory":true,"sync_prices":true,"sync_sales":true}'
-
-# Forzar sync (mock)
-curl -X POST http://localhost:8080/api/v1/settings/erp/sync \
-  -H "Authorization: Bearer $TOKEN"
-
-# Logs de sync
-curl "http://localhost:8080/api/v1/settings/erp/logs?page=1&limit=30" \
-  -H "Authorization: Bearer $TOKEN"
-
-# Health del ERP
-curl http://localhost:8080/api/v1/settings/erp/health \
-  -H "Authorization: Bearer $TOKEN"
-```
-
----
-
-### 3.9 Settings — Configuracion de WhatsApp y Pasarelas
-
-**Solo roles `owner` y `tenant_admin`.**
-
-```bash
-# Ver config Meta (WhatsApp)
-curl http://localhost:8080/api/v1/settings/meta \
-  -H "Authorization: Bearer $TOKEN"
-
-# Actualizar config Meta (tokens se encriptan automaticamente)
-curl -X PUT http://localhost:8080/api/v1/settings/meta \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"phone_number_id":"123456789","graph_api_token":"EAAD...","webhook_verify_token":"my_token"}'
-
-# Ver config de pasarela de pago
-curl http://localhost:8080/api/v1/settings/payment-gateway/ramblay \
-  -H "Authorization: Bearer $TOKEN"
-# gateway: ramblay, pagoflash, binance
-
-# Actualizar config de pasarela (api_key/api_secret se encriptan)
-curl -X PUT http://localhost:8080/api/v1/settings/payment-gateway/ramblay \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"api_url":"https://api.ramblay.com","api_key":"key_xxx","api_secret":"sec_xxx","is_active":true}'
-```
-
----
-
-## 4. WebSocket
-
-**Conexion:**
-```
-ws://localhost:8080/ws?token=<jwt>
-```
-
-El token se pasa como query param. El servidor valida el JWT y registra la conexion asociada al `user_id` y `tenant_id`.
-
-### Eventos que emite el servidor
-
-| Evento | Payload | Significado |
-|--------|---------|-------------|
-| `thread:new` | `ChatThread` | Nuevo cliente escribio por WhatsApp y se creo un hilo |
-| `message:new` | `ChatMessage` | Llego o se envio un mensaje en un hilo activo |
-| `thread:assigned` | `{thread_id, agent_id}` | Un hilo fue asignado a un agente |
-| `order:status_changed` | `{order_id, status}` | El estado de una orden cambio |
-| `payment:confirmed` | `{order_id, amount, txn_id}` | Un pago fue confirmado por la pasarela |
-| `agent:status` | `{agent_id, is_online}` | Un agente del equipo cambio online/offline |
-| `erp:sync_complete` | `{records_affected, status}` | Sincronizacion con ERP finalizo |
-| `stock:updated` | `{product_id, new_stock}` | Stock de un producto cambio (venta o sync) |
-
-### Ejemplo JavaScript (navegador)
-
-```js
-const token = "eyJhbGciOi...";
-const ws = new WebSocket(`ws://localhost:8080/ws?token=${token}`);
-
-ws.onmessage = (event) => {
-  const msg = JSON.parse(event.data);
-  switch (msg.type) {
-    case "message:new":
-      console.log("Nuevo mensaje en thread", msg.payload.thread_id);
-      break;
-    case "payment:confirmed":
-      console.log("Pago confirmado!", msg.payload);
-      break;
-  }
-};
-```
-
----
-
-## 5. Formato de Respuestas
-
-### Paginacion
-
-Toda lista retorna:
-```json
-{
-  "data": [...],
-  "meta": { "page": 1, "limit": 20, "total": 42 }
-}
-```
-
-- `page`: default 1
-- `limit`: default 20, maximo 100
-- `total`: total de registros
-
-### Errores
-
-```json
-{
-  "error": {
-    "code": "INVALID_INPUT",
-    "message": "email is required"
-  }
-}
-```
-
-Codigos comunes:
-- `INVALID_INPUT` (400) — validacion fallida
-- `UNAUTHORIZED` (401) — token invalido o expirado
-- `FORBIDDEN` (403) — rol sin permisos
-- `NOT_FOUND` (404) — recurso no encontrado
-- `INTERNAL_ERROR` (500) — error del servidor
-
-### Creacion exitosa
-
-```json
-{
-  "id": "uuid-del-recurso-creado"
-}
-```
-
-Status: 201 Created.
-
----
-
-## 6. Demo Credentials
-
-Al iniciar el servidor con `SEED_DEMO_ENABLED=true`, se siembran estos datos:
-
-| Rol | Email | Password |
-|-----|-------|----------|
-| owner | carlos@demo.com | demo123 |
-| admin | maria@demo.com | demo123 |
-| agent | pedro@demo.com | demo123 |
-| system_admin | admin@vesselcrm.com | changeme123 |
-
----
-
-## 7. Roles y Permisos
-
-| Rol | Acceso |
-|-----|--------|
-| `agent` | Todos los endpoints de negocio: threads, messages, catalog, orders, payments, analytics, settings/erp |
-| `admin` | Igual que agent |
-| `owner` | Todo lo de agent + `/settings/meta`, `/settings/payment-gateway/*` |
-| `tenant_admin` | Todo lo de agent + `/settings/meta`, `/settings/payment-gateway/*` |
-| `system_admin` | Todo lo de agent en cualquier tenant via `?tenant_id=` + admin/tenants CRUD + admin/stats |
-| `platform_operator` | Solo admin/tenants CRUD + admin/stats. No puede acceder a datos de negocio |
-
----
-
-## 8. Notas para el Frontend
-
-- **Tenant ID nunca se pasa en la URL.** Viene del JWT. El backend lo inyecta via middleware.
-- **Precios en float64 con 2 decimales** (ej. `150.00`, `45.99`). Formatear con `toFixed(2)`.
-- **Timestamps en ISO 8601** (`2026-05-24T14:22:00Z`). Parsear con `new Date()`.
-- **IDs son UUID v4** (36 caracteres con guiones).
-- **Mensajes newest-first:** `GET /threads/:id/messages` retorna los mas recientes primero. Usar `?before=<timestamp>` para paginar hacia atras (scroll infinito).
-- **Soft-delete en productos:** `DELETE /catalog/products/:id` solo pone `is_active=false`, no borra el registro. Filtrar con `is_active` en el frontend.
-- **El ERP test y ERP sync son mocks** actualmente (retornan datos falsos). Se integraran con daemons reales en la siguiente fase.
-- **Los webhooks de pago (`/webhooks/payment/:gateway`) son stubs** — no procesan la logica de confirmacion completa.
