@@ -13,7 +13,13 @@ function connectWebSocket(token: string) {
 		try { ws.close(); } catch (_) { /* noop */ }
 	}
 
-	const wsUrl = `${import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws'}?token=${token}`;
+	const wsBaseUrl = import.meta.env.VITE_WS_URL;
+	if (!wsBaseUrl) {
+		wsConnected = false;
+		return;
+	}
+
+	const wsUrl = `${wsBaseUrl}?token=${token}`;
 	ws = new WebSocket(wsUrl);
 
 	ws.onopen = () => {

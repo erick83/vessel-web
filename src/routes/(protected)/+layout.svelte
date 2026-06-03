@@ -11,18 +11,6 @@
 	let topSearch = $state<string>('');
 	let showProfileDropdown = $state<boolean>(false);
 
-	$effect(() => {
-		if (auth.currentUser && !auth.wsConnected) {
-			const session = localStorage.getItem('vessel_auth');
-			if (session) {
-				try {
-					const data = JSON.parse(session);
-					auth.restoreSession();
-				} catch (_) { /* noop */ }
-			}
-		}
-	});
-
 	onMount(() => {
 		auth.restoreSession();
 		return () => {
