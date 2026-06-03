@@ -1,7 +1,7 @@
 <script lang="ts">
 	import LoginView from '$lib/LoginView.svelte';
-	import { auth } from '$lib/auth.svelte';
 	import { goto } from '$app/navigation';
+	import { auth } from '$lib/auth.svelte';
 	import type { AuthData } from '$models/user';
 
 	function handleLogin(authData: AuthData) {

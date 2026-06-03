@@ -19,22 +19,5 @@ export function load({ url }) {
 		throw redirect(307, '/login');
 	}
 
-	if (pathname === '/login') return {};
-
-	const session = getStoredSession();
-	if (!session) {
-		throw redirect(307, '/login');
-	}
-
-	const role = session.user.role;
-
-	if (role === 'platform_operator' && pathname !== '/admin') {
-		throw redirect(307, '/admin');
-	}
-
-	if (role !== 'platform_operator' && role !== 'system_admin' && pathname === '/admin') {
-		throw redirect(307, '/inbox');
-	}
-
 	return {};
 }
