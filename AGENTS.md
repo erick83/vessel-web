@@ -20,11 +20,15 @@
 
 ## Scripts
 
+Use **pnpm** instead of npm. Othewise, use npm.
+
 ```bash
-npm run dev       # Start dev server (HMR)
-npm run build     # Production build → dist/
-npm run preview   # Preview production build
+pnpm run dev       # Start dev server (HMR)
+pnpm run build     # Production build → dist/
+pnpm run preview   # Preview production build
 ```
+
+### ✅ PNPM - ✅ Svelte 5 - ✅ TypeScript - ✅ Componentes UI Modulares - ✅ Sistema de Temas
 
 ## Project Structure
 

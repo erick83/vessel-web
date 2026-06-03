@@ -46,6 +46,10 @@ coverage/
 # Vite
 .vite/
 
+# SvelteKit
+.svelte-kit/
+/build/
+
 # OS files (macOS / Linux / Windows)
 .DS_Store
 .DS_Store?
